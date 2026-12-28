@@ -12,6 +12,7 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "PlayerbotsPvpControl.h"
 #include "PlayerbotsPvpLog.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
@@ -61,8 +62,6 @@ namespace PlayerbotsPvp
             SPELL_AURA_PERIODIC_LEECH,
             SPELL_AURA_PERIODIC_DAMAGE_PERCENT,
         };
-
-        constexpr TeamId Opponent(TeamId side) { return side == TEAM_ALLIANCE ? TEAM_HORDE : TEAM_ALLIANCE; }
 
         bool IsControlBreakOnCooldown(Player const* player)
         {

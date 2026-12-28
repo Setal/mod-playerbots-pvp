@@ -64,6 +64,16 @@ namespace PlayerbotsPvp
         return _controlWatch.GetEnemies(bot->GetBgTeamId());
     }
 
+    TeamPlan& Match::GetPlan(Player* bot)
+    {
+        TeamPlan& plan = _plans[bot->GetBgTeamId()];
+        EnemyList const& enemies = GetEnemies(bot);
+        if (Battleground* bg = bot->GetBattleground())
+            plan.Refresh(bg, bot, enemies, getMSTime());
+
+        return plan;
+    }
+
     void Match::WriteSummary(Battleground* bg, TeamId winner, uint32 now) const
     {
         // No samples: the summary was off, or no bot was in the match.

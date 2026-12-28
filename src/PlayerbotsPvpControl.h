@@ -42,7 +42,18 @@ namespace PlayerbotsPvp
         bool hasFeared = false;
         bool hasFree = false;
 
+        bool Contains(ObjectGuid guid) const;
         ControlKind GetKind(ObjectGuid guid) const;
+    };
+
+    // Whom a human told one bot to attack (HUMAN-1). Either can be empty, or no longer in the match.
+    struct HumanOrders
+    {
+        ObjectGuid icon;    // carries the raid icon the bot follows
+        ObjectGuid attack;  // given with the "attack" command
+
+        bool Has(ObjectGuid guid) const { return !guid.IsEmpty() && (icon == guid || attack == guid); }
+        bool operator==(HumanOrders const& other) const { return icon == other.icon && attack == other.attack; }
     };
 
     // Looks at the control on all players of a match. The first bot that thinks after the last look has become
@@ -63,6 +74,13 @@ namespace PlayerbotsPvp
         bool _refreshed = false;
         uint32 _lastRefresh = 0;
     };
+
+    constexpr TeamId Opponent(TeamId side) { return side == TEAM_ALLIANCE ? TEAM_HORDE : TEAM_ALLIANCE; }
+
+    // True if the player is alive and in this match.
+    bool IsFighting(Player const* player, Battleground const* bg);
+
+    HumanOrders GetHumanOrders(PlayerbotAI* botAI);
 
     // True if any damage ends this control.
     bool BreaksOnDamage(Aura const* aura);

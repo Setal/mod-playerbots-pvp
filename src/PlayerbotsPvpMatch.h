@@ -7,6 +7,7 @@
 #define MOD_PLAYERBOTS_PVP_MATCH_H
 
 #include "PlayerbotsPvpControl.h"
+#include "PlayerbotsPvpPlan.h"
 #include "PlayerbotsPvpSampler.h"
 #include "SharedDefines.h"
 #include <array>
@@ -37,6 +38,9 @@ namespace PlayerbotsPvp
         // The enemies of this bot's side. Looks at the control on all players again if the last look is too old.
         EnemyList const& GetEnemies(Player* bot);
 
+        // What this bot's team wants to do. Only for a side that uses the new rules.
+        TeamPlan& GetPlan(Player* bot);
+
         void WriteSummary(Battleground* bg, TeamId winner, uint32 now) const;
 
         void Close() { _closed = true; }
@@ -51,6 +55,7 @@ namespace PlayerbotsPvp
         std::atomic<bool> _closed = false;  // read by bots that are already in another map
         MatchSampler _sampler;
         ControlWatch _controlWatch;
+        std::array<TeamPlan, PVP_TEAMS_COUNT> _plans;
     };
 
     // Locked only when a match is created, first looked up by a bot, or removed.

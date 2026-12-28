@@ -457,8 +457,8 @@ working; `CC-3`, `CC-4` and the `BREAK` rules were not seen yet. Tick a box once
 - [ ] `BREAK-1`, `BREAK-2`, `BREAK-3`, `BREAK-5`: racials and medallion. Last in this
       phase, since few bots have a medallion
 - How far the first version goes:
-  - `CC-3`: there is no CC target before phase 3, so a feared enemy is only not picked as a
-    new target while another enemy is free. Upstream still drops a target that gets feared.
+  - `CC-3`: a feared enemy is not picked as a new target while another one is a good choice. A
+    kill target that gets feared stays the target.
   - `CC-4`: the team waits while anyone is below 90% health or 70% mana, and opens at the
     latest 1.5 s before the control ends. Regrouping is not done.
   - `CC-8`: blocks immunity and quarter duration. Half duration stays allowed until kill
@@ -466,17 +466,39 @@ working; `CC-3`, `CC-4` and the `BREAK` rules were not seen yet. Tick a box once
     always allowed, since it also gives power back.
   - Damage over time that was already ticking, and Searing Totem, still break control.
   - `BREAK-2`: "would probably die" means below `AllyInDangerHealthPct` and in combat. The
-    kill target is the bot's own target until phase 3.
+    kill target is the bot's target in the team plan.
   - `BREAK-3`: a teammate that could dispel gets 1.5 s to do it.
 - Look for: bots leave a polymorphed or sapped enemy alone, and Every Man for Himself is
   not wasted on roots
 
 ### Phase 3: one kill target (team plan, step 1)
+Code written on 28 Dec 2026, built and first run the same day: bots share a target most of the
+time. Tick a box once its rules are checked in game.
 - [ ] Kill target, CC target and the two yes/no facts; `PLAN-1`, `PLAN-3`
 - [ ] Block upstream target switches (`FOLLOW-1`); `TARGET-1` to `TARGET-7`
 - [ ] Human orders: `HUMAN-1` to `HUMAN-11`, tested with scenarios 8 and 11 to 14
 - [ ] `BREAK-7`: remember seen medallion use; target scoring needs it
 - [ ] The 2v2 kill/control choice: `DUO-1`, `DUO-2`
+- How far the first version goes:
+  - The CC target is only named (log, `CC-5`). Bots cast nothing extra on it before phase 5.
+  - Ally in danger and kill chance are calculated and logged, but no rule acts on them yet.
+    `BREAK-2` keeps its own health limits; its kill target now comes from the plan.
+  - `TARGET-3`: "its healer is out of sight" means more than 40 yd away. "Keeps escaping" means
+    out of melee reach. "No defensive left as far as seen" and pillars are not scored.
+  - `TARGET-6`: a bot tries for 3 s, hits another enemy for 3 s, then tries again. It moves to
+    where it can see its target, on one path every 2 s at most, and ranged bots stop as soon as
+    they see it. Healers never chase.
+  - Dalaran: a bot still in a starting pipe, or hanging in the air, after 10 s is put on the floor
+    below (log rule `PIPE`). In the first 5 matches this caught 9 of 34 bots, of
+    several classes, each once. All were 7 to 9 yd beside the pipe's axis, near 1251 772 and
+    1329 809, on a ledge at height 17 or in the air next to it. How they get there is not known.
+  - `HUMAN-3`: when an ordered target hides, bots go after it for 3 s before taking the next line.
+  - `HUMAN-10`: an `attack` order given to only some of the bots moves only those bots.
+  - `BREAK-7`: Will of the Forsaken is not counted.
+  - `DUO-1`: "low on mana" is below 20%. A healer being killed counts as weak up to 65%
+    health, so the team does not turn away after one heal.
+  - `PERF-5`: each refresh checks sight once per bot for its target, and usually once per enemy.
+  - `PERF-8`: above 150 ms average update time, teams refresh every 1.5 s.
 - Look for: two damage dealers hit the same enemy most of the time, and each switch has
   a visible reason
 
@@ -599,8 +621,8 @@ one, or they cannot be compared. The sampling runs only while `PlayerbotsPvp.Tes
 decision log off, bots do not even get the sampling trigger.
 
 What phase 1 records, and how it differs from the list above:
-- Control counts stuns, fears, disorients and Hex, not roots or plain silences. Until there
-  is a CC target (phase 3), control time is the total over all enemies.
+- Control counts stuns, fears, disorients and Hex, not roots or plain silences. Control
+  time is the total over all enemies; time on the CC target alone comes with phase 5.
 - Own-control break: breakable control vanished early, the target lost health, and no
   medallion or racial was used. Each one is logged as `controlbroken` with the suspects:
   damage over time, attackers, pets, cleaves, fire totems and the last spell of each bot.

@@ -6,6 +6,7 @@
 #include "PlayerbotsPvpBreak.h"
 #include "Battleground.h"
 #include "Item.h"
+#include "ObjectAccessor.h"
 #include "Opcodes.h"
 #include "Player.h"
 #include "Playerbots.h"
@@ -172,15 +173,14 @@ namespace PlayerbotsPvp
         }
 
         // Why the bot should break this control now, or nullptr if it should not.
-        char const* FindReason(PlayerbotAI* botAI, Player* bot, OwnControl const& control)
+        char const* FindReason(Match* match, Player* bot, OwnControl const& control)
         {
             // BREAK-3
             int32 const left = control.aura->GetDuration();
             if (left < MIN_LEFT_MS)
                 return nullptr;
 
-            AiObjectContext* context = botAI->GetAiObjectContext();
-            Unit const* target = AI_VALUE(Unit*, "current target");
+            Unit const* target = ObjectAccessor::GetPlayer(*bot, match->GetPlan(bot).GetTargetFor(bot->GetGUID()));
             Settings const& settings = GetSettings();
 
             if (control.isRoot)
@@ -229,11 +229,12 @@ namespace PlayerbotsPvp
 
     bool PvpBreakControlTrigger::IsActive()
     {
-        if (!_matchRef.GetWithNewRules(bot))
+        Match* match = _matchRef.GetWithNewRules(bot);
+        if (!match)
             return false;
 
         OwnControl const control = FindOwnControl(bot);
-        if (!control.aura || !HasWayOut(bot, control.aura) || !FindReason(botAI, bot, control))
+        if (!control.aura || !HasWayOut(bot, control.aura) || !FindReason(match, bot, control))
         {
             _waiting = false;
             return false;
@@ -253,11 +254,12 @@ namespace PlayerbotsPvp
 
     bool PvpBreakControlAction::Execute(Event /*event*/)
     {
+        Match* match = _matchRef.GetWithNewRules(bot);
         OwnControl const control = FindOwnControl(bot);
-        if (!control.aura)
+        if (!match || !control.aura)
             return false;
 
-        char const* reason = FindReason(botAI, bot, control);
+        char const* reason = FindReason(match, bot, control);
         if (!reason)
             return false;
 

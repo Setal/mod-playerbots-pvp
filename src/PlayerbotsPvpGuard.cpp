@@ -60,6 +60,15 @@ namespace PlayerbotsPvp
             return target && enemies.GetKind(target->GetGUID()) == ControlKind::Breakable &&
                    !IsOrderedTarget(botAI, target->GetGUID());
         }
+
+        // Upstream actions that pick a target by their own rules. Human commands are not among them (FOLLOW-3).
+        bool ChoosesOwnTarget(AttackAction* action)
+        {
+            return dynamic_cast<DpsAssistAction*>(action) || dynamic_cast<AttackEnemyPlayerAction*>(action) ||
+                   dynamic_cast<DpsAoeAction*>(action) || dynamic_cast<TankAssistAction*>(action) ||
+                   dynamic_cast<AttackAnythingAction*>(action) || dynamic_cast<AttackLeastHpTargetAction*>(action) ||
+                   dynamic_cast<AggressiveTargetAction*>(action);
+        }
     }
 
     float PvpGuardMultiplier::GetValue(Action* action)
@@ -73,45 +82,68 @@ namespace PlayerbotsPvp
         if (CastSpellAction* spellAction = dynamic_cast<CastSpellAction*>(action))
             return IsSpellBlocked(spellAction, enemies) ? 0.0f : 1.0f;
 
-        if (!enemies.hasBreakable && !enemies.hasFeared)
-            return 1.0f;
+        if (AttackAction* attackAction = dynamic_cast<AttackAction*>(action))
+            return IsAttackBlocked(attackAction, enemies, match->GetPlan(bot).GetTargetFor(bot->GetGUID())) ? 0.0f
+                                                                                                            : 1.0f;
 
-        if (dynamic_cast<AttackAction*>(action))
-        {
-            Unit const* target = action->GetTarget();
-            if (IsOffLimits(botAI, enemies, target))
-            {
-                LogBlock("CC-1", target, action->getName());
-                return 0.0f;
-            }
-
-            // CC-3: do not pick a feared enemy while there is another one.
-            if (target && enemies.hasFree && enemies.GetKind(target->GetGUID()) == ControlKind::Feared &&
-                target != AI_VALUE(Unit*, "current target") && !IsOrderedTarget(botAI, target->GetGUID()))
-            {
-                LogBlock("CC-3", target, action->getName());
-                return 0.0f;
-            }
-        }
-        else if (dynamic_cast<DropTargetAction*>(action))
-        {
-            Unit const* target = AI_VALUE(Unit*, "current target");
-            if (!target || enemies.GetKind(target->GetGUID()) == ControlKind::None)
-                return 1.0f;
-
-            // Without a target a healer would leave the combat engine, and with it most of its healing.
-            if (PlayerbotAI::IsHeal(bot))
-                return 0.0f;
-
-            // HUMAN-4: upstream drops polymorphed and feared targets, also when a human ordered the attack.
-            if (IsOrderedTarget(botAI, target->GetGUID()))
-            {
-                LogBlock("HUMAN-4", target, action->getName());
-                return 0.0f;
-            }
-        }
+        if (DropTargetAction* dropAction = dynamic_cast<DropTargetAction*>(action))
+            return IsDropBlocked(dropAction, enemies, match->GetPlan(bot).GetTargetFor(bot->GetGUID())) ? 0.0f : 1.0f;
 
         return 1.0f;
+    }
+
+    bool PvpGuardMultiplier::IsAttackBlocked(AttackAction* action, EnemyList const& enemies, ObjectGuid planned)
+    {
+        // TARGET-1: "pvp attack planned target" does this instead.
+        if (!planned.IsEmpty() && ChoosesOwnTarget(action))
+            return true;
+
+        if (!enemies.hasBreakable && !enemies.hasFeared)
+            return false;
+
+        Unit const* target = action->GetTarget();
+        if (IsOffLimits(botAI, enemies, target))
+        {
+            LogBlock("CC-1", target, action->getName());
+            return true;
+        }
+
+        // CC-3: do not pick a feared enemy while there is another one.
+        if (target && target->GetGUID() != planned && enemies.hasFree &&
+            enemies.GetKind(target->GetGUID()) == ControlKind::Feared &&
+            target != AI_VALUE(Unit*, "current target") && !IsOrderedTarget(botAI, target->GetGUID()))
+        {
+            LogBlock("CC-3", target, action->getName());
+            return true;
+        }
+
+        return false;
+    }
+
+    bool PvpGuardMultiplier::IsDropBlocked(DropTargetAction* action, EnemyList const& enemies, ObjectGuid planned)
+    {
+        Unit const* target = AI_VALUE(Unit*, "current target");
+        if (!target || !enemies.Contains(target->GetGUID()))
+            return false;
+
+        ControlKind const kind = enemies.GetKind(target->GetGUID());
+        // Upstream drops feared targets, and the bot would pick this one again at once.
+        if (kind != ControlKind::Breakable && target->GetGUID() == planned)
+            return true;
+
+        if (kind == ControlKind::None)
+            return false;
+
+        // Without a target a healer would leave the combat engine, and with it most of its healing.
+        if (PlayerbotAI::IsHeal(bot))
+            return true;
+
+        // HUMAN-4: upstream drops polymorphed and feared targets, also when a human ordered the attack.
+        if (!IsOrderedTarget(botAI, target->GetGUID()))
+            return false;
+
+        LogBlock("HUMAN-4", target, action->getName());
+        return true;
     }
 
     bool PvpGuardMultiplier::IsSpellBlocked(CastSpellAction* action, EnemyList const& enemies)
@@ -196,12 +228,23 @@ namespace PlayerbotsPvp
                IsOffLimits(botAI, enemies, AI_VALUE(Unit*, "current target"));
     }
 
-    void AppendControlledEnemies(PlayerbotAI* botAI, EnemyList const& enemies, GuidSet& exclusions,
-                                 TargetValueExclusionType type)
+    void AppendExcludedEnemies(PlayerbotAI* botAI, EnemyList const& enemies, ObjectGuid planned, GuidSet& exclusions,
+                               TargetValueExclusionType type)
     {
-        bool const skipFeared = enemies.hasFree && (type == TargetValueExclusionType::DpsTarget ||
-                                                    type == TargetValueExclusionType::TankTarget);
+        bool const isAttackTarget =
+            type == TargetValueExclusionType::DpsTarget || type == TargetValueExclusionType::TankTarget;
 
+        // Upstream's own rules ask for its "dps target" as well, so let it come to the same answer as the plan.
+        if (isAttackTarget && !planned.IsEmpty())
+        {
+            for (EnemyState const& state : enemies.enemies)
+                if (state.guid != planned)
+                    exclusions.insert(state.guid);
+
+            return;
+        }
+
+        bool const skipFeared = enemies.hasFree && isAttackTarget;
         for (EnemyState const& state : enemies.enemies)
         {
             if (state.kind == ControlKind::None || (state.kind == ControlKind::Feared && !skipFeared) ||

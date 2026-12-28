@@ -35,6 +35,9 @@ namespace PlayerbotsPvp
         PvpBreakControlAction(PlayerbotAI* botAI) : Action(botAI, "pvp break control") {}
 
         bool Execute(Event event) override;
+
+    private:
+        MatchRef _matchRef;
     };
 
     // Replaces "use trinket": in arenas the medallion is not a damage trinket (BREAK-1).

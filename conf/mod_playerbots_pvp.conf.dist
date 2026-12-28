@@ -65,8 +65,8 @@ PlayerbotsPvp.Test.MatchSummary = 0
 ########################################
 # Tuning
 #
-# Used so far: BreakDelayMs, AllyInDangerHealthPct and KillChanceHealthPct. The rules that read the
-# other values come with later phases (docs/PLAN-DESIGN.md).
+# Not used yet: KickDelayMs, HealerDefensiveHealthPct, RetreatIntervalMs and StallMs. The rules that
+# read them come with later phases (docs/PLAN-DESIGN.md).
 # Times are in milliseconds, health values in percent.
 ########################################
 #

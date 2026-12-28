@@ -42,14 +42,6 @@ namespace PlayerbotsPvp
         // KICK-1: a heal on somebody below this health decides the fight.
         constexpr float DECISIVE_HEAL_HEALTH_PCT = 50.0f;
 
-        constexpr TeamId Opponent(TeamId side) { return side == TEAM_ALLIANCE ? TEAM_HORDE : TEAM_ALLIANCE; }
-
-        bool IsFighting(Player const* player, Battleground const* bg)
-        {
-            return player && player->IsInWorld() && player->GetInstanceId() == bg->GetInstanceID() &&
-                   player->IsAlive() && !player->HasSpiritOfRedemptionAura();
-        }
-
         Aura const* FindBreakableControl(Unit const* unit)
         {
             Aura const* longest = nullptr;
@@ -192,6 +184,12 @@ namespace PlayerbotsPvp
         }
     }
 
+    bool IsFighting(Player const* player, Battleground const* bg)
+    {
+        return player && player->IsInWorld() && player->GetInstanceId() == bg->GetInstanceID() && player->IsAlive() &&
+               !player->HasSpiritOfRedemptionAura();
+    }
+
     bool BreaksOnDamage(Aura const* aura)
     {
         SpellInfo const* spellInfo = aura->GetSpellInfo();
@@ -202,20 +200,26 @@ namespace PlayerbotsPvp
         return spellInfo->Mechanic == MECHANIC_POLYMORPH || (spellInfo->ProcFlags && spellInfo->ProcCharges == 1);
     }
 
-    bool IsOrderedTarget(PlayerbotAI* botAI, ObjectGuid guid)
+    HumanOrders GetHumanOrders(PlayerbotAI* botAI)
     {
+        HumanOrders orders;
         AiObjectContext* context = botAI->GetAiObjectContext();
-        GuidVector const ordered = AI_VALUE(GuidVector, "prioritized targets");
-        if (std::find(ordered.begin(), ordered.end(), guid) != ordered.end())
-            return true;
+        // Both "attack" and "attack rti target" store exactly one.
+        GuidVector const attack = AI_VALUE(GuidVector, "prioritized targets");
+        if (!attack.empty())
+            orders.attack = attack.front();
 
-        Group* group = botAI->GetBot()->GetGroup();
-        if (!group)
-            return false;
+        if (Group const* group = botAI->GetBot()->GetGroup())
+        {
+            int32 const icon = RtiTargetValue::GetRtiIndex(AI_VALUE(std::string, "rti"));
+            if (icon >= 0)
+                orders.icon = group->GetTargetIcon(icon);
+        }
 
-        int32 const icon = RtiTargetValue::GetRtiIndex(AI_VALUE(std::string, "rti"));
-        return icon >= 0 && group->GetTargetIcon(icon) == guid;
+        return orders;
     }
+
+    bool IsOrderedTarget(PlayerbotAI* botAI, ObjectGuid guid) { return GetHumanOrders(botAI).Has(guid); }
 
     bool HitsBystander(SpellInfo const* spellInfo, Player* caster, Position const& aimedAt, Unit const* aimedUnit,
                        Unit const* enemy)
@@ -261,6 +265,12 @@ namespace PlayerbotsPvp
         }
 
         return hitsAnyone;
+    }
+
+    bool EnemyList::Contains(ObjectGuid guid) const
+    {
+        return std::any_of(enemies.begin(), enemies.end(),
+                           [guid](EnemyState const& state) { return state.guid == guid; });
     }
 
     ControlKind EnemyList::GetKind(ObjectGuid guid) const

@@ -24,6 +24,12 @@ namespace PlayerbotsPvp
         triggers.push_back(
             new TriggerNode("pvp break control", { NextAction("pvp break control", ACTION_EMERGENCY + 5.0f) }));
 
+        // Upstream's "attack enemy player" has the same relevance, and is blocked while there is a plan.
+        triggers.push_back(new TriggerNode("pvp wrong target", { NextAction("pvp attack planned target", 55.0f) }));
+
+        // Above everything but emergencies: a bot in the pipe can be busy casting for the whole match.
+        triggers.push_back(new TriggerNode("pvp stuck in pipe", { NextAction("pvp leave pipe", 60.0f) }));
+
         // Bots get their triggers when they enter the arena. With both logs off they have no extra trigger at all.
         Settings const& settings = GetSettings();
         if (settings.matchSummary || settings.decisionLog)
@@ -40,7 +46,10 @@ namespace PlayerbotsPvp
     {
         Player* bot = botAI->GetBot();
         if (Match* match = _matchRef.GetWithNewRules(bot))
-            AppendControlledEnemies(botAI, match->GetEnemies(bot), exclusions, type);
+        {
+            ObjectGuid const planned = match->GetPlan(bot).GetTargetFor(bot->GetGUID());
+            AppendExcludedEnemies(botAI, match->GetEnemies(bot), planned, exclusions, type);
+        }
     }
 
     bool PvpMatchSampleTrigger::IsActive()

@@ -11,11 +11,14 @@
 #include "Strategy.h"
 #include "Trigger.h"
 
+class AttackAction;
 class CastSpellAction;
+class DropTargetAction;
 
 namespace PlayerbotsPvp
 {
-    // Stops a bot from breaking its team's crowd control, and from casting control that would be wasted.
+    // Stops a bot from breaking its team's crowd control, from casting control that would be wasted, and from
+    // choosing its own target while the team has a plan.
     class PvpGuardMultiplier : public Multiplier
     {
     public:
@@ -24,6 +27,8 @@ namespace PlayerbotsPvp
         float GetValue(Action* action) override;
 
     private:
+        bool IsAttackBlocked(AttackAction* action, EnemyList const& enemies, ObjectGuid planned);
+        bool IsDropBlocked(DropTargetAction* action, EnemyList const& enemies, ObjectGuid planned);
         bool IsSpellBlocked(CastSpellAction* action, EnemyList const& enemies);
         void LogBlock(char const* rule, Unit const* target, std::string const& what);
 
@@ -44,9 +49,9 @@ namespace PlayerbotsPvp
         MatchRef _matchRef;
     };
 
-    // Enemies that upstream's target selection has to skip.
-    void AppendControlledEnemies(PlayerbotAI* botAI, EnemyList const& enemies, GuidSet& exclusions,
-                                 TargetValueExclusionType type);
+    // Enemies that upstream's target selection has to skip. planned: the bot's target in the team plan, or empty.
+    void AppendExcludedEnemies(PlayerbotAI* botAI, EnemyList const& enemies, ObjectGuid planned, GuidSet& exclusions,
+                               TargetValueExclusionType type);
 }
 
 #endif  // MOD_PLAYERBOTS_PVP_GUARD_H

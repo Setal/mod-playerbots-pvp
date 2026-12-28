@@ -13,6 +13,7 @@
 #include "PlayerbotsPvpBreak.h"
 #include "PlayerbotsPvpGuard.h"
 #include "PlayerbotsPvpStrategy.h"
+#include "PlayerbotsPvpTarget.h"
 #include "PriestAiObjectContext.h"
 #include "RogueAiObjectContext.h"
 #include "ShamanAiObjectContext.h"
@@ -52,6 +53,10 @@ namespace PlayerbotsPvp
                 { return new PvpTargetControlledTrigger(botAI); };
                 creators["pvp break control"] = [](PlayerbotAI* botAI) -> Trigger*
                 { return new PvpBreakControlTrigger(botAI); };
+                creators["pvp wrong target"] = [](PlayerbotAI* botAI) -> Trigger*
+                { return new PvpWrongTargetTrigger(botAI); };
+                creators["pvp stuck in pipe"] = [](PlayerbotAI* botAI) -> Trigger*
+                { return new PvpStuckInPipeTrigger(botAI); };
             }
         };
 
@@ -62,6 +67,10 @@ namespace PlayerbotsPvp
             {
                 creators["pvp break control"] = [](PlayerbotAI* botAI) -> Action*
                 { return new PvpBreakControlAction(botAI); };
+                creators["pvp attack planned target"] = [](PlayerbotAI* botAI) -> Action*
+                { return new PvpAttackPlannedTargetAction(botAI); };
+                creators["pvp leave pipe"] = [](PlayerbotAI* botAI) -> Action*
+                { return new PvpLeavePipeAction(botAI); };
                 creators["use trinket"] = [](PlayerbotAI* botAI) -> Action* { return new PvpUseTrinketAction(botAI); };
             }
         };
