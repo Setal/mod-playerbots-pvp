@@ -56,6 +56,14 @@ namespace PlayerbotsPvp
             _sampler.Sample(bg, now, _startTime);
     }
 
+    EnemyList const& Match::GetEnemies(Player* bot)
+    {
+        if (Battleground* bg = bot->GetBattleground())
+            _controlWatch.Refresh(bg, getMSTime(), _newRules);
+
+        return _controlWatch.GetEnemies(bot->GetBgTeamId());
+    }
+
     void Match::WriteSummary(Battleground* bg, TeamId winner, uint32 now) const
     {
         // No samples: the summary was off, or no bot was in the match.
@@ -118,5 +126,15 @@ namespace PlayerbotsPvp
             _match = FindOrCreateMatch(bg);
 
         return _match.get();
+    }
+
+    Match* MatchRef::GetWithNewRules(Player* bot)
+    {
+        Match* match = Get(bot);
+        if (!match || !match->UsesNewRules(bot->GetBgTeamId()))
+            return nullptr;
+
+        Battleground const* bg = bot->GetBattleground();
+        return bg && bg->GetStatus() == STATUS_IN_PROGRESS ? match : nullptr;
     }
 }

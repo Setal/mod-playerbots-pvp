@@ -6,6 +6,8 @@
 #include "PlayerbotsPvpStrategy.h"
 #include "Battleground.h"
 #include "Player.h"
+#include "PlayerbotAI.h"
+#include "PlayerbotsPvpGuard.h"
 #include "PlayerbotsPvpLog.h"
 #include "PlayerbotsPvpSettings.h"
 #include "Timer.h"
@@ -16,10 +18,29 @@ namespace PlayerbotsPvp
     {
         ArenaStrategy::InitTriggers(triggers);
 
+        // Just above upstream's "invalid target", which drops only some controlled targets.
+        triggers.push_back(
+            new TriggerNode("pvp target controlled", { NextAction("drop target", ACTION_EMERGENCY + 9.5f) }));
+        triggers.push_back(
+            new TriggerNode("pvp break control", { NextAction("pvp break control", ACTION_EMERGENCY + 5.0f) }));
+
         // Bots get their triggers when they enter the arena. With both logs off they have no extra trigger at all.
         Settings const& settings = GetSettings();
         if (settings.matchSummary || settings.decisionLog)
             triggers.push_back(new TriggerNode("pvp match sample"));
+    }
+
+    void PvpArenaStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
+    {
+        ArenaStrategy::InitMultipliers(multipliers);
+        multipliers.push_back(new PvpGuardMultiplier(botAI));
+    }
+
+    void PvpArenaStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExclusionType type)
+    {
+        Player* bot = botAI->GetBot();
+        if (Match* match = _matchRef.GetWithNewRules(bot))
+            AppendControlledEnemies(botAI, match->GetEnemies(bot), exclusions, type);
     }
 
     bool PvpMatchSampleTrigger::IsActive()

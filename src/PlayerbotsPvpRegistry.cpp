@@ -10,6 +10,8 @@
 #include "Log.h"
 #include "MageAiObjectContext.h"
 #include "PaladinAiObjectContext.h"
+#include "PlayerbotsPvpBreak.h"
+#include "PlayerbotsPvpGuard.h"
 #include "PlayerbotsPvpStrategy.h"
 #include "PriestAiObjectContext.h"
 #include "RogueAiObjectContext.h"
@@ -25,7 +27,10 @@ namespace PlayerbotsPvp
         // Built-in names the module overrides or relies on. Add a name here whenever a rule starts to use it.
         constexpr std::array<char const*, 1> REQUIRED_STRATEGIES = {"arena"};
         constexpr std::array<char const*, 1> REQUIRED_TRIGGERS = {"no possible targets"};
-        constexpr std::array<char const*, 1> REQUIRED_ACTIONS = {"arena tactics"};
+        constexpr std::array<char const*, 5> REQUIRED_ACTIONS = {
+            "arena tactics", "drop target", "every man for himself", "use trinket", "will of the forsaken"};
+        constexpr std::array<char const*, 4> REQUIRED_VALUES = {
+            "current target", "prioritized targets", "rti", "spell id"};
 
         class PvpStrategyContext : public NamedObjectContext<Strategy>
         {
@@ -43,6 +48,21 @@ namespace PlayerbotsPvp
             {
                 creators["pvp match sample"] = [](PlayerbotAI* botAI) -> Trigger*
                 { return new PvpMatchSampleTrigger(botAI); };
+                creators["pvp target controlled"] = [](PlayerbotAI* botAI) -> Trigger*
+                { return new PvpTargetControlledTrigger(botAI); };
+                creators["pvp break control"] = [](PlayerbotAI* botAI) -> Trigger*
+                { return new PvpBreakControlTrigger(botAI); };
+            }
+        };
+
+        class PvpActionContext : public NamedObjectContext<Action>
+        {
+        public:
+            PvpActionContext()
+            {
+                creators["pvp break control"] = [](PlayerbotAI* botAI) -> Action*
+                { return new PvpBreakControlAction(botAI); };
+                creators["use trinket"] = [](PlayerbotAI* botAI) -> Action* { return new PvpUseTrinketAction(botAI); };
             }
         };
 
@@ -67,15 +87,17 @@ namespace PlayerbotsPvp
         template <class ClassContext>
         uint32 RegisterForClass(char const* className)
         {
-            // Check first: afterwards our own "arena" would hide a missing one.
+            // Check first: afterwards our own names would hide missing ones.
             uint32 const missing =
                 CountMissing(ClassContext::sharedStrategyContexts, REQUIRED_STRATEGIES, "strategy", className) +
                 CountMissing(ClassContext::sharedTriggerContexts, REQUIRED_TRIGGERS, "trigger", className) +
-                CountMissing(ClassContext::sharedActionContexts, REQUIRED_ACTIONS, "action", className);
+                CountMissing(ClassContext::sharedActionContexts, REQUIRED_ACTIONS, "action", className) +
+                CountMissing(ClassContext::sharedValueContexts, REQUIRED_VALUES, "value", className);
 
             // The registries take ownership. The last registration of a name wins.
             ClassContext::sharedStrategyContexts.Add(new PvpStrategyContext());
             ClassContext::sharedTriggerContexts.Add(new PvpTriggerContext());
+            ClassContext::sharedActionContexts.Add(new PvpActionContext());
             return missing;
         }
     }

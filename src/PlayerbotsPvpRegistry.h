@@ -8,7 +8,7 @@
 
 namespace PlayerbotsPvp
 {
-    // Adds the module's strategies and triggers to the AI registries of all 10 classes. Call it once, after
+    // Adds the module's strategies, triggers and actions to the AI registries of all 10 classes. Call it once, after
     // mod-playerbots has built them and before any bot logs in: map threads read them without a lock.
     void RegisterOverrides();
 }

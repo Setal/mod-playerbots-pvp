@@ -6,13 +6,19 @@
 #include "PlayerbotsPvpSampler.h"
 #include "AiFactory.h"
 #include "Battleground.h"
+#include "LastSpellCastValue.h"
+#include "Log.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "Playerbots.h"
+#include "PlayerbotsPvpLog.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "StringFormat.h"
 #include "Timer.h"
 #include <algorithm>
@@ -26,6 +32,8 @@ namespace PlayerbotsPvp
         // Control that was about to end anyway is not counted as broken.
         constexpr int32 BREAK_MARGIN_MS = 500;
         constexpr uint8 MAX_CONTROLS = 8;
+        // How old the last spell of a bot may be to be named. Counted from the start of its cast.
+        constexpr time_t SUSPECT_CAST_SECONDS = 4;
 
         enum ControlBreakSpells
         {
@@ -39,6 +47,19 @@ namespace PlayerbotsPvp
             SPELL_AURA_MOD_FEAR,
             SPELL_AURA_MOD_STUN,
             SPELL_AURA_MOD_PACIFY_SILENCE,
+        };
+
+        // Auras that make attacks on somebody else hit the enemies nearby too.
+        constexpr std::array<uint32, 3> CLEAVE_AURAS = {
+            12328,  // Sweeping Strikes
+            13877,  // Blade Flurry
+            51690,  // Killing Spree
+        };
+
+        constexpr std::array<AuraType, 3> PERIODIC_DAMAGE_AURAS = {
+            SPELL_AURA_PERIODIC_DAMAGE,
+            SPELL_AURA_PERIODIC_LEECH,
+            SPELL_AURA_PERIODIC_DAMAGE_PERCENT,
         };
 
         constexpr TeamId Opponent(TeamId side) { return side == TEAM_ALLIANCE ? TEAM_HORDE : TEAM_ALLIANCE; }
@@ -57,6 +78,64 @@ namespace PlayerbotsPvp
                 spell = player->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
 
             return spell && spell->GetSpellInfo()->IsPositive();
+        }
+
+        char const* NameOfSpell(uint32 spellId)
+        {
+            SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId);
+            return spellInfo ? spellInfo->SpellName[LOCALE_enUS] : "?";
+        }
+
+        // Everything the other side had running that could have hit the victim. Damage is not watched
+        // (that needs a global hook), so this names suspects and not the one hit that did it.
+        std::string ListBreakSuspects(Player const* victim, Battleground const* bg)
+        {
+            std::string suspects;
+            auto const add = [&suspects](std::string const& suspect)
+            {
+                if (!suspects.empty())
+                    suspects += ", ";
+                suspects += suspect;
+            };
+
+            for (AuraType const type : PERIODIC_DAMAGE_AURAS)
+                for (AuraEffect const* effect : victim->GetAuraEffectsByType(type))
+                {
+                    Unit const* caster = effect->GetCaster();
+                    add(Acore::StringFormat("dot {} ({})", NameOfSpell(effect->GetId()),
+                                            caster ? caster->GetName() : "?"));
+                }
+
+            for (Unit const* attacker : victim->getAttackers())
+                add(Acore::StringFormat("{} {}", attacker->IsPlayer() ? "attacker" : "pet", attacker->GetName()));
+
+            for (auto const& [guid, enemy] : bg->GetPlayers())
+            {
+                if (!enemy || enemy->GetBgTeamId() == victim->GetBgTeamId() || !enemy->IsInMap(victim))
+                    continue;
+
+                for (uint32 const spellId : CLEAVE_AURAS)
+                    if (enemy->HasAura(spellId))
+                        add(Acore::StringFormat("cleave {} ({})", NameOfSpell(spellId), enemy->GetName()));
+
+                if (Creature const* totem =
+                        ObjectAccessor::GetCreature(*enemy, enemy->m_SummonSlot[SUMMON_SLOT_TOTEM_FIRE]))
+                    add(Acore::StringFormat("totem {} ({})", totem->GetName(), enemy->GetName()));
+
+                PlayerbotAI* botAI = GET_PLAYERBOT_AI(enemy);
+                if (!botAI)
+                    continue;
+
+                LastSpellCast const& last =
+                    botAI->GetAiObjectContext()->GetValue<LastSpellCast&>("last spell cast")->Get();
+                SpellInfo const* spellInfo = last.id ? sSpellMgr->GetSpellInfo(last.id) : nullptr;
+                time_t const age = time(nullptr) - last.timer;
+                if (spellInfo && !spellInfo->IsPositive() && age <= SUSPECT_CAST_SECONDS)
+                    add(Acore::StringFormat("cast {} ({}, {}s ago, {})", NameOfSpell(last.id), enemy->GetName(), age,
+                                            last.target == victim->GetGUID() ? "on it" : "on another"));
+            }
+
+            return suspects.empty() ? "none found" : suspects;
         }
 
         char const* NameOfClass(uint8 playerClass)
@@ -233,7 +312,10 @@ namespace PlayerbotsPvp
         // Gone too early, and not by a medallion: with health lost it was damage, otherwise a dispel.
         if (state.breakableSpellId && !oldBreakableActive && !usedBreak &&
             state.breakableLeftMs > int32(elapsed) + BREAK_MARGIN_MS && player->GetHealth() < state.health)
+        {
             ++enemy.ownControlBroken;
+            LogBrokenControl(player, state);
+        }
 
         bool const schoolLocked = player->GetSpellHistory()->IsSchoolLocked(SPELL_SCHOOL_MASK_MAGIC);
         if (state.seen && schoolLocked && !state.schoolLocked)
@@ -250,6 +332,21 @@ namespace PlayerbotsPvp
         state.controlBreakOnCooldown = breakOnCooldown;
         state.schoolLocked = schoolLocked;
         state.castingHelpful = IsCastingHelpfulSpell(player);
+    }
+
+    void MatchSampler::LogBrokenControl(Player const* player, PlayerState const& state) const
+    {
+        Battleground const* bg = player->GetBattleground();
+        if (!bg)
+            return;
+
+        Player const* caster = ObjectAccessor::GetPlayer(*player, state.breakableCaster);
+        LOG_DEBUG(PVP_LOG_CATEGORY,
+                  "controlbroken instance={} target={} spell=\"{}\" caster={} left={:.1f}s "
+                  "healthLost={} suspects=\"{}\"",
+                  bg->GetInstanceID(), player->GetName(), NameOfSpell(state.breakableSpellId),
+                  caster ? caster->GetName() : "?", state.breakableLeftMs / float(IN_MILLISECONDS),
+                  state.health - player->GetHealth(), ListBreakSuspects(player, bg));
     }
 
     void MatchSampler::SampleTarget(Player* player, PlayerState& state)

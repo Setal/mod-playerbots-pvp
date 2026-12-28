@@ -52,6 +52,8 @@ PlayerbotsPvp.Test.DecisionLog = 0
 #        Description: Log statistics of both sides after each arena match with at least one bot. They are
 #                     sampled every 0.5 seconds, so they are approximate. Uses the logger
 #                     "playerbots.pvp" at DEBUG level (5).
+#                     Also logs a "controlbroken" line with the likely causes each time a side breaks
+#                     its own crowd control.
 #                     For testing only. While this and DecisionLog are off, bots do no extra work
 #                     for them. Turning it on counts for bots that enter an arena afterwards.
 #        Default:     0 - Disabled
@@ -63,7 +65,8 @@ PlayerbotsPvp.Test.MatchSummary = 0
 ########################################
 # Tuning
 #
-# NOT USED YET: the rules that read these values come with later phases (docs/PLAN-DESIGN.md).
+# Used so far: BreakDelayMs, AllyInDangerHealthPct and KillChanceHealthPct. The rules that read the
+# other values come with later phases (docs/PLAN-DESIGN.md).
 # Times are in milliseconds, health values in percent.
 ########################################
 #

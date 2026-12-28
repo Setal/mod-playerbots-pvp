@@ -78,6 +78,8 @@ namespace PlayerbotsPvp
         void CollectPlayers(Battleground* bg, PlayerList& players);
         PlayerState* FindState(ObjectGuid guid);
         void SampleControl(Player* player, PlayerState& state, uint32 elapsed);
+        // Names what could have ended the control in "state". Call before "state" is updated.
+        void LogBrokenControl(Player const* player, PlayerState const& state) const;
         void SampleTarget(Player* player, PlayerState& state);
         void SampleTraining(PlayerList const& players, uint8 healerIndex, uint32 elapsed);
         void SampleSharedTarget(TeamId side, uint32 elapsed);

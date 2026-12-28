@@ -4,7 +4,7 @@ An [AzerothCore](https://www.azerothcore.org) module that improves how
 [playerbots](https://github.com/mod-playerbots/mod-playerbots) behave in arenas
 and battlegrounds, without changing the mod-playerbots code.
 
-Status: phase 1 (plumbing and test tools). No behaviour changes yet; see
+Status: phase 2 (bots stop breaking their own crowd control), partly seen working in game; see
 [docs/PLAN-DESIGN.md](docs/PLAN-DESIGN.md).
 
 ## How it works

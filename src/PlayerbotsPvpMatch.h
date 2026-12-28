@@ -6,6 +6,7 @@
 #ifndef MOD_PLAYERBOTS_PVP_MATCH_H
 #define MOD_PLAYERBOTS_PVP_MATCH_H
 
+#include "PlayerbotsPvpControl.h"
 #include "PlayerbotsPvpSampler.h"
 #include "SharedDefines.h"
 #include <array>
@@ -32,6 +33,10 @@ namespace PlayerbotsPvp
 
         void Start(uint32 now);
         void Sample(Battleground* bg, uint32 now);
+
+        // The enemies of this bot's side. Looks at the control on all players again if the last look is too old.
+        EnemyList const& GetEnemies(Player* bot);
+
         void WriteSummary(Battleground* bg, TeamId winner, uint32 now) const;
 
         void Close() { _closed = true; }
@@ -45,6 +50,7 @@ namespace PlayerbotsPvp
         uint32 _startTime = 0;
         std::atomic<bool> _closed = false;  // read by bots that are already in another map
         MatchSampler _sampler;
+        ControlWatch _controlWatch;
     };
 
     // Locked only when a match is created, first looked up by a bot, or removed.
@@ -58,6 +64,9 @@ namespace PlayerbotsPvp
     public:
         // nullptr when the bot is not in an arena.
         Match* Get(Player* bot);
+
+        // nullptr unless the bot is in a running arena match and its side plays by the module's rules.
+        Match* GetWithNewRules(Player* bot);
 
     private:
         std::shared_ptr<Match> _match;

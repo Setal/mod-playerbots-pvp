@@ -449,11 +449,25 @@ Built and running since 28 Dec 2026. A box is ticked once it was seen working in
   new, and both sides still play the same
 
 ### Phase 2: stop hurting ourselves
+Built and running since 28 Dec 2026. In the first 28 matches `CC-1`, `CC-2` and `CC-8` were seen
+working; `CC-3`, `CC-4` and the `BREAK` rules were not seen yet. Tick a box once all its rules were.
 - [ ] `CC-1` to `CC-4`: leave controlled enemies alone, including pets and area spells.
       Covers both target paths (11.2, findings 1 and 16)
 - [ ] `CC-8`: no control into immunity or quarter duration
 - [ ] `BREAK-1`, `BREAK-2`, `BREAK-3`, `BREAK-5`: racials and medallion. Last in this
       phase, since few bots have a medallion
+- How far the first version goes:
+  - `CC-3`: there is no CC target before phase 3, so a feared enemy is only not picked as a
+    new target while another enemy is free. Upstream still drops a target that gets feared.
+  - `CC-4`: the team waits while anyone is below 90% health or 70% mana, and opens at the
+    latest 1.5 s before the control ends. Regrouping is not done.
+  - `CC-8`: blocks immunity and quarter duration. Half duration stays allowed until kill
+    chances exist (phase 6). Traps and Hungering Cold are not checked. Arcane Torrent is
+    always allowed, since it also gives power back.
+  - Damage over time that was already ticking, and Searing Totem, still break control.
+  - `BREAK-2`: "would probably die" means below `AllyInDangerHealthPct` and in combat. The
+    kill target is the bot's own target until phase 3.
+  - `BREAK-3`: a teammate that could dispel gets 1.5 s to do it.
 - Look for: bots leave a polymorphed or sapped enemy alone, and Every Man for Himself is
   not wasted on roots
 
@@ -588,7 +602,9 @@ What phase 1 records, and how it differs from the list above:
 - Control counts stuns, fears, disorients and Hex, not roots or plain silences. Until there
   is a CC target (phase 3), control time is the total over all enemies.
 - Own-control break: breakable control vanished early, the target lost health, and no
-  medallion or racial was used.
+  medallion or racial was used. Each one is logged as `controlbroken` with the suspects:
+  damage over time, attackers, pets, cleaves, fire totems and the last spell of each bot.
+  Spells of human players are not listed. Without a damage hook it cannot name the exact hit.
 - Kicks are school lockouts, split only into "on a helpful spell" and the rest. Priority
   rows come with phase 5.
 - Healer trained: an enemy player in melee range is attacking it (first half of `HEAL-1`).
