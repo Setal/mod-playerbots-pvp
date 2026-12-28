@@ -3,29 +3,13 @@
  * redistribute/modify under version 2 of the License, or (at your option) any later version.
  */
 
-#include "ConfigValueCache.h"
+#include "Battleground.h"
 #include "Log.h"
+#include "PlayerbotsPvpMatch.h"
+#include "PlayerbotsPvpRegistry.h"
+#include "PlayerbotsPvpSettings.h"
 #include "ScriptMgr.h"
-
-enum class PlayerbotsPvpConfig
-{
-    ENABLED,
-
-    NUM_CONFIGS,
-};
-
-class PlayerbotsPvpConfigData : public ConfigValueCache<PlayerbotsPvpConfig>
-{
-public:
-    PlayerbotsPvpConfigData() : ConfigValueCache(PlayerbotsPvpConfig::NUM_CONFIGS) { }
-
-    void BuildConfigCache() override
-    {
-        SetConfigValue<bool>(PlayerbotsPvpConfig::ENABLED, "PlayerbotsPvp.Enable", true);
-    }
-};
-
-static PlayerbotsPvpConfigData sPlayerbotsPvpConfig;
+#include "Timer.h"
 
 class PlayerbotsPvpWorldScript : public WorldScript
 {
@@ -37,24 +21,65 @@ public:
 
     void OnBeforeConfigLoad(bool reload) override
     {
-        sPlayerbotsPvpConfig.Initialize(reload);
+        PlayerbotsPvp::LoadSettings(reload);
     }
 
     // Runs after mod-playerbots has built its shared AI contexts (OnBeforeWorldInitialized) and before
-    // random bots log in: the place to register strategy/action/trigger overrides (see docs/PLAN.md).
+    // random bots log in: the place to register overrides (see docs/PLAN-DESIGN.md, section 11).
     void OnStartup() override
     {
-        if (!sPlayerbotsPvpConfig.GetConfigValue<bool>(PlayerbotsPvpConfig::ENABLED))
+        if (!PlayerbotsPvp::GetSettings().enabled)
         {
             LOG_INFO("server.loading", "mod-playerbots-pvp: disabled by config.");
             return;
         }
 
-        LOG_INFO("server.loading", "mod-playerbots-pvp: loaded (no overrides registered yet).");
+        PlayerbotsPvp::RegisterOverrides();
+    }
+};
+
+// The core calls this for arenas, and OnBattlegroundStart only for battlegrounds.
+class PlayerbotsPvpArenaScript : public ArenaScript
+{
+public:
+    PlayerbotsPvpArenaScript() : ArenaScript("PlayerbotsPvpArenaScript", {
+        ARENAHOOK_ON_ARENA_START
+    }) { }
+
+    void OnArenaStart(Battleground* bg) override
+    {
+        if (PlayerbotsPvp::GetSettings().enabled)
+            PlayerbotsPvp::FindOrCreateMatch(bg)->Start(getMSTime());
+    }
+};
+
+class PlayerbotsPvpBattlegroundScript : public AllBattlegroundScript
+{
+public:
+    PlayerbotsPvpBattlegroundScript() : AllBattlegroundScript("PlayerbotsPvpBattlegroundScript", {
+        ALLBATTLEGROUNDHOOK_ON_BATTLEGROUND_END,
+        ALLBATTLEGROUNDHOOK_ON_BATTLEGROUND_DESTROY
+    }) { }
+
+    void OnBattlegroundEnd(Battleground* bg, TeamId winnerTeamId) override
+    {
+        if (!bg->isArena())
+            return;
+
+        if (std::shared_ptr<PlayerbotsPvp::Match> match = PlayerbotsPvp::FindMatch(bg->GetInstanceID()))
+            match->WriteSummary(bg, winnerTeamId, getMSTime());
+    }
+
+    void OnBattlegroundDestroy(Battleground* bg) override
+    {
+        if (bg->isArena())
+            PlayerbotsPvp::RemoveMatch(bg->GetInstanceID());
     }
 };
 
 void AddPlayerbotsPvpScripts()
 {
     new PlayerbotsPvpWorldScript();
+    new PlayerbotsPvpArenaScript();
+    new PlayerbotsPvpBattlegroundScript();
 }

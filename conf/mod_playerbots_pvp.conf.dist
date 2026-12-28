@@ -10,11 +10,150 @@
 ########################################
 #
 #    PlayerbotsPvp.Enable
-#        Description: Enable the module. While enabled, the module registers its arena and
-#                     battleground behaviour overrides for playerbots at server startup.
+#        Description: Enable the module. While enabled, the module registers its arena behaviour
+#                     overrides for playerbots at server startup.
 #                     Changing this needs a server restart: overrides are registered once.
 #        Default:     1 - Enabled
 #                     0 - Disabled
 #
 
 PlayerbotsPvp.Enable = 1
+
+########################################
+# Testing
+#
+# All options from here on can be changed with ".reload config".
+########################################
+#
+#    PlayerbotsPvp.Test.NewRulesSide
+#        Description: Which arena side plays by the module's rules. The other side plays like plain
+#                     playerbots, so the two can be compared. Fixed for a match once it exists.
+#        Default:     0 - Both sides
+#                     1 - Green side only
+#                     2 - Gold side only
+#                     3 - One side only, alternating between matches
+#
+
+PlayerbotsPvp.Test.NewRulesSide = 0
+
+#
+#    PlayerbotsPvp.Test.DecisionLog
+#        Description: Log each decision the module makes: bot, rule ID (see docs/PLAN-DESIGN.md),
+#                     target and reason. Uses the logger
+#                     "playerbots.pvp" at DEBUG level (5).
+#        Default:     0 - Disabled
+#                     1 - Enabled
+#
+
+PlayerbotsPvp.Test.DecisionLog = 0
+
+#
+#    PlayerbotsPvp.Test.MatchSummary
+#        Description: Log statistics of both sides after each arena match with at least one bot. They are
+#                     sampled every 0.5 seconds, so they are approximate. Uses the logger
+#                     "playerbots.pvp" at DEBUG level (5).
+#                     For testing only. While this and DecisionLog are off, bots do no extra work
+#                     for them. Turning it on counts for bots that enter an arena afterwards.
+#        Default:     0 - Disabled
+#                     1 - Enabled
+#
+
+PlayerbotsPvp.Test.MatchSummary = 0
+
+########################################
+# Tuning
+#
+# NOT USED YET: the rules that read these values come with later phases (docs/PLAN-DESIGN.md).
+# Times are in milliseconds, health values in percent.
+########################################
+#
+#    PlayerbotsPvp.PlanRefreshMs
+#        Description: How often a team looks at the fight again. At least 100. (PERF-3)
+#        Default:     500
+#
+
+PlayerbotsPvp.PlanRefreshMs = 500
+
+#
+#    PlayerbotsPvp.KickDelayMs.Min
+#    PlayerbotsPvp.KickDelayMs.Max
+#        Description: Reaction time before an interrupt, random per cast. (KICK-3)
+#        Default:     300, 700
+#
+
+PlayerbotsPvp.KickDelayMs.Min = 300
+PlayerbotsPvp.KickDelayMs.Max = 700
+
+#
+#    PlayerbotsPvp.BreakDelayMs.Min
+#    PlayerbotsPvp.BreakDelayMs.Max
+#        Description: Reaction time before a bot breaks control on itself. (BREAK-5)
+#        Default:     300, 800
+#
+
+PlayerbotsPvp.BreakDelayMs.Min = 300
+PlayerbotsPvp.BreakDelayMs.Max = 800
+
+#
+#    PlayerbotsPvp.TargetHoldMs
+#        Description: Shortest time a team keeps its kill target. (TARGET-4)
+#        Default:     4000
+#
+
+PlayerbotsPvp.TargetHoldMs = 4000
+
+#
+#    PlayerbotsPvp.TargetSwitchMarginPct
+#        Description: How much better, in percent, another target must be before the team switches. (TARGET-4)
+#        Default:     25
+#
+
+PlayerbotsPvp.TargetSwitchMarginPct = 25
+
+#
+#    PlayerbotsPvp.HumanTargetHoldMs
+#        Description: How long a human teammate must keep a target before bots follow it.
+#        Default:     1500
+#
+
+PlayerbotsPvp.HumanTargetHoldMs = 1500
+
+#
+#    PlayerbotsPvp.AllyInDangerHealthPct
+#        Description: Below this health an ally counts as in danger.
+#        Default:     35
+#
+
+PlayerbotsPvp.AllyInDangerHealthPct = 35
+
+#
+#    PlayerbotsPvp.KillChanceHealthPct
+#        Description: Below this health the kill target counts as a kill chance. (KILL-1)
+#        Default:     40
+#
+
+PlayerbotsPvp.KillChanceHealthPct = 40
+
+#
+#    PlayerbotsPvp.HealerDefensiveHealthPct
+#        Description: Below this health an attacked healer uses a major defensive.
+#        Default:     35
+#
+
+PlayerbotsPvp.HealerDefensiveHealthPct = 35
+
+#
+#    PlayerbotsPvp.RetreatIntervalMs
+#        Description: Shortest time between two retreats of a healer. (HEAL-4)
+#        Default:     4000
+#
+
+PlayerbotsPvp.RetreatIntervalMs = 4000
+
+#
+#    PlayerbotsPvp.StallMs
+#        Description: After this long without meaningful damage, bots stop hiding and attack. (POS-7)
+#        Default:     45000
+#
+
+PlayerbotsPvp.StallMs = 45000

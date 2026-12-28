@@ -38,6 +38,9 @@ often without merge conflicts.
 
 ## What playerbots does today (analysis)
 
+How the engine registers, selects and runs strategies, and how targeting
+works: see [PLAYERBOTS-ENGINE.md](PLAYERBOTS-ENGINE.md).
+
 ### Crowd control
 
 - AiFactory only adds the class `"cc"` strategy for Mage, Warlock, Hunter,

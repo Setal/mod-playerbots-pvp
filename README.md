@@ -4,7 +4,8 @@ An [AzerothCore](https://www.azerothcore.org) module that improves how
 [playerbots](https://github.com/mod-playerbots/mod-playerbots) behave in arenas
 and battlegrounds, without changing the mod-playerbots code.
 
-Status: skeleton. No behaviour changes yet; see [docs/PLAN.md](docs/PLAN.md).
+Status: phase 1 (plumbing and test tools). No behaviour changes yet; see
+[docs/PLAN-DESIGN.md](docs/PLAN-DESIGN.md).
 
 ## How it works
 
@@ -20,7 +21,18 @@ to compile or logs a warning at startup.
 
 ## Requirements
 
-- The mod-playerbots AzerothCore fork, with mod-playerbots installed.
+This module is developed and built against these versions:
+
+| Repository | Branch | Commit | Date |
+| --- | --- | --- | --- |
+| [mod-playerbots/azerothcore-wotlk](https://github.com/mod-playerbots/azerothcore-wotlk) | `Playerbot` | [`020e207d7`](https://github.com/mod-playerbots/azerothcore-wotlk/commit/020e207d73eb66a1b69abce654df262aba905259) | 2026-12-15 |
+| [mod-playerbots/mod-playerbots](https://github.com/mod-playerbots/mod-playerbots) | `master` | [`43b4ac648`](https://github.com/mod-playerbots/mod-playerbots/commit/43b4ac6485330712854280fb476ba8fbf5188350) | 2026-12-15 |
+
+Older versions are not supported: the module needs the core's `SpellHistory`. Newer
+versions may work but are not tested. Update both repositories together.
+
+Also required:
+
 - Modules built statically (the default).
 
 ## Installation
@@ -42,6 +54,12 @@ config folder.
 | Option | Default | Description |
 | --- | --- | --- |
 | `PlayerbotsPvp.Enable` | 1 | Enable the module. Needs a restart. |
+| `PlayerbotsPvp.Test.NewRulesSide` | 0 | Which arena side uses the module's rules: 0 both, 1 green, 2 gold, 3 alternating. |
+| `PlayerbotsPvp.Test.DecisionLog` | 0 | Log each decision the module makes. |
+| `PlayerbotsPvp.Test.MatchSummary` | 0 | Log statistics of both sides after each arena match. |
+
+The tuning options in the config file have no effect yet. All options except `Enable` can be
+changed with `.reload config`.
 
 ## License
 
