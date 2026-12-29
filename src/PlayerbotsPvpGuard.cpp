@@ -195,10 +195,10 @@ namespace PlayerbotsPvp
         if (spellInfo && GetDiminishingReturnsGroupForSpell(spellInfo, false) != DIMINISHING_NONE)
         {
             Unit* target = action->GetTarget();
-            // FOLLOW-1: "pvp cast control" decides about control that breaks on damage. Stuns and roots are also
-            // part of the normal rotation.
+            // FOLLOW-1: "pvp cast control" decides about control that breaks on damage, and about fears. Stuns and
+            // roots are also part of the normal rotation, and Silence is upstream's interrupt.
             if (HasControlRules(bot) && (!plan.GetKillTarget().IsEmpty() || !plan.GetCcTarget().IsEmpty()) &&
-                TakesOutOfFight(spellInfo) && BreaksOnDamage(spellInfo))
+                TakesOutOfFight(spellInfo) && IsLostWhenAttacked(spellInfo))
             {
                 LogBlock("FOLLOW-1", target, spell);
                 return true;

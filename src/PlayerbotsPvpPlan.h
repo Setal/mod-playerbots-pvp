@@ -35,7 +35,9 @@ namespace PlayerbotsPvp
         bool IsBeingAttacked(ObjectGuid enemy) const;
 
         // Plain facts without memory (PLAN-1).
-        bool IsAllyInDanger() const { return _allyInDanger; }
+        bool IsAllyInDanger() const { return !_allyInDanger.IsEmpty(); }
+        // The one with the lowest health, or empty
+        ObjectGuid GetAllyInDanger() const { return _allyInDanger; }
         bool HasKillChance() const { return _killChance; }
 
         // What this bot should attack: the order of a human, the target of its human, the kill target, or for a
@@ -135,7 +137,7 @@ namespace PlayerbotsPvp
         bool _killTargetOrdered = false;
         ObjectGuid _ccTarget;
         ObjectGuid _attackerOfAlly;
-        bool _allyInDanger = false;
+        ObjectGuid _allyInDanger;
         bool _killChance = false;
 
         std::vector<EnemyMemory> _memory;

@@ -200,10 +200,30 @@ namespace PlayerbotsPvp
         return spellInfo->Mechanic == MECHANIC_POLYMORPH || (spellInfo->ProcFlags && spellInfo->ProcCharges == 1);
     }
 
+    bool IsLostWhenAttacked(SpellInfo const* spellInfo)
+    {
+        return BreaksOnDamage(spellInfo) || spellInfo->HasAura(SPELL_AURA_MOD_FEAR);
+    }
+
     bool TakesOutOfFight(SpellInfo const* spellInfo)
     {
         return spellInfo->HasAura(SPELL_AURA_MOD_STUN) || spellInfo->HasAura(SPELL_AURA_MOD_FEAR) ||
                spellInfo->HasAura(SPELL_AURA_MOD_CONFUSE) || spellInfo->HasAura(SPELL_AURA_MOD_PACIFY_SILENCE);
+    }
+
+    SpellInfo const* GetControlInfo(SpellInfo const* spellInfo)
+    {
+        for (SpellEffectInfo const& effect : spellInfo->Effects)
+        {
+            if (!effect.IsEffect(SPELL_EFFECT_TRIGGER_SPELL))
+                continue;
+
+            SpellInfo const* triggered = sSpellMgr->GetSpellInfo(effect.TriggerSpell);
+            if (triggered && TakesOutOfFight(triggered))
+                return triggered;
+        }
+
+        return spellInfo;
     }
 
     Aura const* FindControl(Player const* player)

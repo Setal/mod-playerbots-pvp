@@ -756,11 +756,10 @@ namespace PlayerbotsPvp
         Enemy const* attacker = inDanger ? FindAttackerOf(inDanger) : nullptr;
         _attackerOfAlly = attacker ? attacker->player->GetGUID() : ObjectGuid::Empty;
 
-        if (_allyInDanger != (inDanger != nullptr))
-        {
-            _allyInDanger = inDanger != nullptr;
-            PVP_DECISION(bot, "PLAN-1", inDanger, _allyInDanger ? "ally in danger" : "no ally in danger any more");
-        }
+        bool const wasInDanger = IsAllyInDanger();
+        _allyInDanger = inDanger ? inDanger->GetGUID() : ObjectGuid::Empty;
+        if (wasInDanger != IsAllyInDanger())
+            PVP_DECISION(bot, "PLAN-1", inDanger, inDanger ? "ally in danger" : "no ally in danger any more");
 
         Enemy const* target = FindEnemy(_killTarget);
         bool const killChance = target && IsKillChance(*target, _lastRefresh);

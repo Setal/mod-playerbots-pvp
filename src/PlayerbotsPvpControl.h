@@ -85,8 +85,16 @@ namespace PlayerbotsPvp
     // True if any damage ends this control.
     bool BreaksOnDamage(SpellInfo const* spellInfo);
 
+    // True if the control makes no sense on somebody the team attacks: it breaks on damage, or it is a fear, which
+    // tolerates only some of it (CC-3) and makes the enemy run away.
+    bool IsLostWhenAttacked(SpellInfo const* spellInfo);
+
     // True if the spell keeps its target from doing anything: not for silences, roots, slows and disarms.
     bool TakesOutOfFight(SpellInfo const* spellInfo);
+
+    // The spell that controls the target. Usually the spell itself, but Intercept and Intimidating Shout put a second
+    // one on it.
+    SpellInfo const* GetControlInfo(SpellInfo const* spellInfo);
 
     // The control that keeps the player out of the fight for longest, or nullptr. For casters also a silence.
     Aura const* FindControl(Player const* player);

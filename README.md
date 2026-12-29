@@ -5,7 +5,8 @@ An [AzerothCore](https://www.azerothcore.org) module that improves how
 and battlegrounds, without changing the mod-playerbots code.
 
 Status: phases 1 to 3 run in game. Phases 4a and 4b (coordinated crowd control of Mages
-and Rogues) are being tested. The Rogue opening from stealth is written but not yet run; see
+and Rogues) and the Rogue opening from stealth are being tested. Phase 4c (the same for
+Priests and Warriors) has had its first matches; see
 [docs/PLAN-DESIGN.md](docs/PLAN-DESIGN.md).
 
 ## How it works

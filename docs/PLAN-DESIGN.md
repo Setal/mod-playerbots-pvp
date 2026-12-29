@@ -96,7 +96,7 @@ kick, stun, use cooldowns and switch targets by its own rules. This is most of t
   offer our own. Three groups: target switches, control, big cooldowns. Interrupts
   stay with upstream (section 5).
 - `FOLLOW-2` Go one class at a time, in the order Rogue, Mage, Priest, Warrior, then the
-  rest. A class not done yet follows only the kill target and `CC-1`, and keeps upstream
+  rest (phase 4d for their main control, phase 8 for everything else). A class not done yet follows only the kill target and `CC-1`, and keeps upstream
   behaviour for the rest.
 - `FOLLOW-3` Never block healing, personal defensives, normal damage spells, or any
   action that comes from a human command.
@@ -215,7 +215,8 @@ Score both options and take the better one. This is also very cheap.
   enemy doing most damage to us.
 - `CC-6` With an ally in danger, control whoever is attacking that ally. If that is the
   kill target, use only control that does not break on damage: stuns, roots, slows and
-  disarms. Never Polymorph, Fear or similar on it, so the team can keep its target.
+  disarms. Never Polymorph, Fear or similar on it, so the team can keep its target. One
+  exception: a Priest who is the ally in danger may use Psychic Scream on it.
 - `CC-7` In 2v2 the second enemy is always the CC target. In 3v3 and 5v5 there is
   still only one CC target for now; the other enemies are left alone.
 
@@ -402,8 +403,8 @@ exists but no strategy triggers it.
 | Death Knight | Strangulate, Gnaw | Chains of Ice, Death Grip | Chains unused as a peel; Gnaw missing |
 
 Do the first four classes completely before anything class-specific for the others:
-Rogue, Mage, Priest, Warrior. They cover stealth, cast control, healer and plain
-melee, and combine into many sensible 2v2 teams. Test teams are random, so expect many
+Rogue, Mage, Priest, Warrior. The one exception is their main control, which the others get in phase 4d.
+The first four cover stealth, cast control, healer and plain melee, and combine into many sensible 2v2 teams. Test teams are random, so expect many
 matches with unfinished classes and judge the finished ones.
 
 ### 9.4 Fairness
@@ -501,6 +502,7 @@ time. Tick a box once its rules are checked in game.
 
 ### Phase 4: coordinated control
 Split into three parts on 28 Dec 2026, each played before the next. Interrupts are not in it.
+Part 4d was added on 29 Dec 2026: the main control of the other six classes, moved forward from phase 8.
 Code of 4a and 4b written together on 28 Dec 2026. First 9 matches played, more to come.
 
 **4a: look before casting, with one spell**
@@ -532,7 +534,7 @@ Code of 4a and 4b written together on 28 Dec 2026. First 9 matches played, more 
   - Other classes still control by upstream's rules, also outside the plan (`FOLLOW-2`).
 
 **Rogue opening (moved forward from phase 7)**
-Code written on 29 Dec 2026, not yet built or run.
+Code written on 29 Dec 2026 and running in game, more matches to come.
 - [ ] First part of `OPEN-3`: Stealth when the gates open, Sprint on the way, Cheap Shot on
       the kill target
 - Look for: Rogues arrive in stealth and open with Cheap Shot
@@ -548,6 +550,51 @@ Code written on 29 Dec 2026, not yet built or run.
 **4c: Priest and Warrior**
 - [ ] Priest, then Warrior, each tested before the next
 - Look for: the same with these two classes in the team
+- Code of both written together on 29 Dec 2026, first matches played the same day. Test them one after the
+  other: first teams with a Priest and no Warrior.
+- How far the first version goes:
+  - Priest: Psychic Scream, Psychic Horror, Silence. Warrior: Concussion Blow, Shockwave,
+    Intercept, Intimidating Shout. Against the attacker of an ally in danger also Disarm,
+    Piercing Howl and Hamstring.
+  - `CC-6`: fears count as control that must not go on the kill target, although they tolerate
+    some damage. They are also not used while the kill target is near enough to run away with
+    the others. Exception since 29 Dec 2026, after the first matches: a Priest who is itself
+    the ally in danger screams anyway. In 2v2 its attacker is often the kill target, so
+    without this Priests cast Psychic Scream only 4 times in 32 matches. If another ally has
+    even lower health, that ally counts as the one in danger, and the exception does not apply.
+  - Bots do not walk to the CC target. Psychic Scream and Intimidating Shout reach only 8 yd.
+  - A healing Priest controls the CC target only while no ally is in danger. One Psychic Scream
+    at the attacker of that ally goes before the next heal.
+  - Silence goes only on casters, and only on a kill chance or to save an ally, because it is
+    also the Shadow Priest's interrupt. Upstream's own Silence is not blocked.
+  - Intercept goes on the CC target only if that enemy stands within 10 yd of the kill target,
+    since the Warrior moves with it. To save an ally it has no such limit.
+  - Warriors change stance for Intercept and Disarm only on a kill chance or to save an ally, at
+    most every 5 s, and only if they keep enough rage (Stance Mastery, Tactical Mastery).
+    Upstream then changes back.
+  - `FOLLOW-1`: upstream's Intimidating Shout at critical health is blocked while the team has a
+    plan. Its Shockwave, Concussion Blow, Intercept and slows stay.
+  - Intervene and Fear Ward are protection, not control, and belong to phase 5.
+
+**4d: main control of the other six classes**
+Planned on 29 Dec 2026, no code yet. Starts when 4c has been played. Test teams are random,
+so with these classes covered more matches say something about the rules.
+- [ ] In this order, each tested before the next:
+
+| Class | On the CC target | Also against the attacker of an ally in danger | To solve first |
+| --- | --- | --- | --- |
+| Warlock | Fear, Death Coil | Howl of Terror | Upstream's Fear needs a raid icon. Their own DoTs must not count against Fear, which tolerates some damage (`CC-3`) |
+| Druid | Cyclone | Entangling Roots | Cyclone also blocks our damage and healing on its target, so never on the kill target |
+| Paladin | Repentance, Hammer of Justice | - | Repentance is a talent |
+| Shaman | Hex | - | Hex has no action upstream. Check its type in game |
+| Death Knight | Strangulate | - | It is a silence and upstream's interrupt: treat it like the Priest's Silence |
+| Hunter | Scatter Shot, Freezing Arrow | - | Freezing Arrow is aimed at the ground, not cast on an enemy |
+
+- Same rules as 4a to 4c: `PLAN-2`, `CC-5` to `CC-13`, `DUO-5`, `FOLLOW-1`
+- Not in it: the rest of their control (optional, phase 8), Wind Shear and other interrupts, and tools that
+  protect an ally, such as Hand of Protection, Grounding Totem or Master's Call. Protection for
+  these classes stays in phase 8
+- Look for: as in 4b, with these classes in the team. Warlocks fear without a raid icon
 
 ### Phase 5: healer survival and peeling
 - [ ] `HEAL-1` to `HEAL-6`, `PEEL-1` to `PEEL-5`, `DUO-4`. To send one
@@ -567,7 +614,11 @@ Code written on 29 Dec 2026, not yet built or run.
 - Look for: healers stay in sight of allies, and no match drags on without fighting
 
 ### Phase 8: breadth
-- [ ] Remaining classes, dispel rules
+- [ ] Remaining classes: everything except the control in phase 4d
+- [ ] Optional, only if matches show a need: the rest of their control. Bash and Maim (need a
+      form), Earthbind Totem, Chains of Ice, Concussive Shot, Freezing Trap (placed on the
+      ground), and control by pets (Seduction, Gnaw)
+- [ ] Dispel rules
 - [ ] `BREAK-4`, `BREAK-6`, `TARGET-8`
 - [ ] Tuning for 3v3, then 5v5
 
@@ -731,7 +782,7 @@ The default is used unless changed.
 - Bot specs and gear are accepted as they are, with or without a medallion.
 - Tests use random teams. Your judgement decides when a phase is done.
 - No global spell, aura, damage or unit hooks; sampling may miss events.
-- Only non-breaking control on the kill target (`CC-6`).
+- Only non-breaking control on the kill target, except the Psychic Scream of a Priest in danger (`CC-6`).
 - Class order: Rogue, Mage, Priest, Warrior, then the rest.
 - Key tuning values are in the config, the rest are constants.
 - Alt bots and self-bots get the new behaviour too, in arenas only.

@@ -45,9 +45,10 @@ namespace PlayerbotsPvp
             Player* target = nullptr;
             EnemyList const* enemies = nullptr;
             ObjectGuid killTarget;
-            bool savesAlly = false;     // it attacks an ally in danger
+            bool savesAlly = false;     // it attacks an ally in danger, or the bot itself
             bool killChance = false;
             bool mayBreak = true;       // control that breaks on damage makes sense
+            bool mayFearAnyone = false; // even the kill target
             Aura const* control = nullptr;
             uint32 freeMs = 0;          // since when it is not controlled
         };
@@ -57,6 +58,9 @@ namespace PlayerbotsPvp
         bool TryCast(char const* spell, Situation const& situation, bool halfDuration);
         bool IsUsefulOn(SpellInfo const* spellInfo, Situation const& situation, uint32 castMs) const;
         bool CanReach(SpellInfo const* spellInfo, Situation const& situation) const;
+        bool CanChargeAt(SpellInfo const* spellInfo, Situation const& situation) const;
+        // For Warriors. Returns true if the bot changed to a stance in which it can use the spell.
+        bool ChangeStance(SpellInfo const* spellInfo, Situation const& situation);
         // Looks at the casts of the teammates. Returns false if one of them is about to control the enemy.
         bool LookAtTeam(Situation& situation) const;
 
@@ -68,6 +72,7 @@ namespace PlayerbotsPvp
 
         // The bot's last control spell, until it is known whether it worked.
         uint32 _castSpell = 0;
+        uint32 _castAura = 0;           // what the target has if it worked
         uint32 _castStart = 0;
         uint32 _castMs = 0;
         ObjectGuid _castTarget;
@@ -80,6 +85,7 @@ namespace PlayerbotsPvp
         ObjectGuid _freeTarget;
         uint32 _freeSince = 0;
 
+        uint32 _stanceTime = 0;
         uint32 _lastWaitLog = 0;
     };
 }
