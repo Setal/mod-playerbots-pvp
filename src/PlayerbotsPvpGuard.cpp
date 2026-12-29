@@ -79,8 +79,15 @@ namespace PlayerbotsPvp
         if (!match)
             return 1.0f;
 
-        if (bot->getClass() == CLASS_ROGUE && bot->HasStealthAura() && IsStealthLost(action, *match))
+        if ((bot->getClass() == CLASS_ROGUE || bot->getClass() == CLASS_DRUID) && bot->HasStealthAura() &&
+            IsStealthLost(action, *match))
             return 0.0f;
+
+        if (bot->getClass() == CLASS_DRUID && action->getName() == "dash" && IsDashTooEarly(botAI, *match))
+        {
+            LogBlock("OPEN-3", nullptr, action->getName());
+            return 0.0f;
+        }
 
         EnemyList const& enemies = match->GetEnemies(bot);
 
@@ -108,11 +115,13 @@ namespace PlayerbotsPvp
             return true;
         }
 
+        // Prowl ends together with Cat Form. Upstream leaves it before heals, buffs and other caster spells.
+        bool const isFormLost = name == "caster form" || name == "cancel cat form";
         CastSpellAction* spellAction = dynamic_cast<CastSpellAction*>(action);
-        if (!spellAction && name != "melee" && name != "use trinket")
+        if (!spellAction && !isFormLost && name != "melee" && name != "use trinket")
             return false;
 
-        if (spellAction)
+        if (spellAction && !isFormLost)
         {
             SpellInfo const* spellInfo =
                 sSpellMgr->GetSpellInfo(AI_VALUE2(uint32, "spell id", spellAction->getSpell()));

@@ -19,10 +19,10 @@ namespace PlayerbotsPvp
 {
     namespace
     {
-        // After this a Rogue plays by the normal rules, so it cannot sneak around for the whole match.
+        // After this the bot plays by the normal rules, so it cannot sneak around for the whole match.
         constexpr uint32 OPENING_MS = 60000;
 
-        // Closer than this Sprint is not worth its cooldown.
+        // Closer than this Sprint and Dash are not worth their cooldown.
         constexpr float SPRINT_MIN_DISTANCE = 20.0f;
 
         SpellInfo const* FindSpell(PlayerbotAI* botAI, char const* spell)
@@ -38,31 +38,60 @@ namespace PlayerbotsPvp
             return planned.IsEmpty() ? nullptr : ObjectAccessor::GetPlayer(*bot, planned);
         }
 
+        // Bears and casters have no use for stealth.
+        bool IsCatDruid(PlayerbotAI* botAI)
+        {
+            return botAI->GetBot()->getClass() == CLASS_DRUID && botAI->HasStrategy("cat", BOT_STATE_COMBAT);
+        }
+
+        bool OpensFromStealth(PlayerbotAI* botAI)
+        {
+            return botAI->GetBot()->getClass() == CLASS_ROGUE || IsCatDruid(botAI);
+        }
+
         bool IsOpeningTime(Player const* bot, Match const& match)
         {
-            return bot->getClass() == CLASS_ROGUE && bot->IsAlive() && match.GetAge(getMSTime()) < OPENING_MS;
+            return bot->IsAlive() && match.GetAge(getMSTime()) < OPENING_MS;
         }
     }
 
     bool IsSneaking(PlayerbotAI* botAI, Match& match)
     {
         Player* bot = botAI->GetBot();
-        if (!IsOpeningTime(bot, match) || !bot->HasStealthAura())
+        if (!IsOpeningTime(bot, match) || !bot->HasStealthAura() || !OpensFromStealth(botAI))
             return false;
 
         Player* target = GetPlannedTarget(bot, match);
         if (!target || !bot->IsWithinMeleeRange(target))
             return true;
 
-        // Arrived. If Cheap Shot cannot work, any other attack is better than waiting.
+        // Arrived. Upstream has its own openings for cats, Ravage and Pounce.
+        if (bot->getClass() == CLASS_DRUID)
+            return false;
+
+        // If Cheap Shot cannot work, any other attack is better than waiting.
         SpellInfo const* cheapShot = FindSpell(botAI, "cheap shot");
         return cheapShot && !target->IsImmunedToSpell(cheapShot) &&
                !IsControlWasted(cheapShot, bot, target, match.GetEnemies(bot));
     }
 
-    bool PvpRogueOpeningTrigger::IsActive()
+    bool IsDashTooEarly(PlayerbotAI* botAI, Match& match)
     {
-        if (bot->getClass() != CLASS_ROGUE)
+        Player* bot = botAI->GetBot();
+        if (!IsOpeningTime(bot, match) || !IsCatDruid(botAI))
+            return false;
+
+        // "pvp stealth opening" uses it on the way.
+        if (bot->HasStealthAura())
+            return IsSneaking(botAI, match);
+
+        SpellInfo const* prowl = FindSpell(botAI, "prowl");
+        return prowl && !bot->IsInCombat() && !bot->GetSpellHistory()->HasCooldown(prowl->Id);
+    }
+
+    bool PvpStealthOpeningTrigger::IsActive()
+    {
+        if (!OpensFromStealth(botAI))
             return false;
 
         Match* match = _matchRef.GetWithNewRules(bot);
@@ -72,36 +101,49 @@ namespace PlayerbotsPvp
         return bot->HasStealthAura() ? IsSneaking(botAI, *match) : !bot->IsInCombat();
     }
 
-    bool PvpRogueOpeningAction::Execute(Event /*event*/)
+    bool PvpStealthOpeningAction::Execute(Event /*event*/)
     {
         Match* match = _matchRef.GetWithNewRules(bot);
         if (!match)
             return false;
 
+        bool const isDruid = bot->getClass() == CLASS_DRUID;
         if (!bot->HasStealthAura())
-            return TryCast("stealth", bot);
+        {
+            // Prowl follows on the next think.
+            if (isDruid && bot->GetShapeshiftForm() != FORM_CAT)
+            {
+                // Bots cannot change from one form straight into another.
+                if (bot->GetShapeshiftForm() != FORM_NONE)
+                    botAI->RemoveShapeshift();
 
-        // Upstream starts the auto attack far away, and the first swing would come before Cheap Shot.
+                return TryCast("cat form", bot);
+            }
+
+            return TryCast(isDruid ? "prowl" : "stealth", bot);
+        }
+
+        // Upstream starts the auto attack far away, and the first swing would come before the opening.
         if (bot->GetVictim() && bot->HasUnitState(UNIT_STATE_MELEE_ATTACKING))
             bot->Attack(bot->GetVictim(), false);
 
         Player* target = GetPlannedTarget(bot, *match);
-        if (target && bot->IsWithinMeleeRange(target))
+        if (!isDruid && target && bot->IsWithinMeleeRange(target))
             return bot->IsWithinLOSInMap(target) && TryCast("cheap shot", target);
 
-        return ShouldSprint(target) && TryCast("sprint", bot);
+        return ShouldSprint(target) && TryCast(isDruid ? "dash" : "sprint", bot);
     }
 
-    bool PvpRogueOpeningAction::ShouldSprint(Player const* target) const
+    bool PvpStealthOpeningAction::ShouldSprint(Player const* target) const
     {
-        // Sprint would run out in the pipes of Dalaran and on the elevators of the Ring of Valor.
+        // It would run out in the pipes of Dalaran and on the elevators of the Ring of Valor.
         if (!bot->isMoving() || bot->GetTransport() || IsInPipe(bot))
             return false;
 
         return !target || bot->GetExactDist(target) > SPRINT_MIN_DISTANCE;
     }
 
-    bool PvpRogueOpeningAction::TryCast(char const* spell, Unit* target)
+    bool PvpStealthOpeningAction::TryCast(char const* spell, Unit* target)
     {
         SpellInfo const* spellInfo = FindSpell(botAI, spell);
         if (!spellInfo || bot->GetSpellHistory()->HasCooldown(spellInfo->Id) ||

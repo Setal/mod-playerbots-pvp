@@ -31,7 +31,7 @@ namespace PlayerbotsPvp
         triggers.push_back(new TriggerNode("pvp cast control", { NextAction("pvp cast control", 52.0f) }));
 
         // Before the choice of the target, because Stealth works only out of combat.
-        triggers.push_back(new TriggerNode("pvp rogue opening", { NextAction("pvp rogue opening", 57.0f) }));
+        triggers.push_back(new TriggerNode("pvp stealth opening", { NextAction("pvp stealth opening", 57.0f) }));
 
         // Above everything but emergencies: a bot in the pipe can be busy casting for the whole match.
         triggers.push_back(new TriggerNode("pvp stuck in pipe", { NextAction("pvp leave pipe", 60.0f) }));

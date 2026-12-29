@@ -61,8 +61,8 @@ namespace PlayerbotsPvp
                 { return new PvpWrongTargetTrigger(botAI); };
                 creators["pvp stuck in pipe"] = [](PlayerbotAI* botAI) -> Trigger*
                 { return new PvpStuckInPipeTrigger(botAI); };
-                creators["pvp rogue opening"] = [](PlayerbotAI* botAI) -> Trigger*
-                { return new PvpRogueOpeningTrigger(botAI); };
+                creators["pvp stealth opening"] = [](PlayerbotAI* botAI) -> Trigger*
+                { return new PvpStealthOpeningTrigger(botAI); };
             }
         };
 
@@ -79,8 +79,8 @@ namespace PlayerbotsPvp
                 { return new PvpAttackPlannedTargetAction(botAI); };
                 creators["pvp leave pipe"] = [](PlayerbotAI* botAI) -> Action*
                 { return new PvpLeavePipeAction(botAI); };
-                creators["pvp rogue opening"] = [](PlayerbotAI* botAI) -> Action*
-                { return new PvpRogueOpeningAction(botAI); };
+                creators["pvp stealth opening"] = [](PlayerbotAI* botAI) -> Action*
+                { return new PvpStealthOpeningAction(botAI); };
                 creators["use trinket"] = [](PlayerbotAI* botAI) -> Action* { return new PvpUseTrinketAction(botAI); };
             }
         };

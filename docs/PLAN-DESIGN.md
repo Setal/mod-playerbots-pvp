@@ -539,13 +539,25 @@ Code written on 29 Dec 2026 and running in game, more matches to come.
       the kill target
 - Look for: Rogues arrive in stealth and open with Cheap Shot
 - How far the first version goes:
-  - It covers the first 60 s of a match, and only Rogues. No cat Druids, no Sap on the healer.
+  - It covers the first 60 s of a match. No Sap on the healer.
   - The team does not wait (`OPEN-2`), and the Rogue runs straight at the kill target.
   - Sprint waits until the Rogue is out of the Dalaran pipe or off the Ring of Valor elevator.
   - Until the first attack, auto attacks, trinkets and spells that end stealth are blocked. If
     Cheap Shot cannot work on the target, the normal rules take over at once.
   - Upstream's "unstealth" is blocked for the whole match. Control that saves an ally in danger
     (`CC-6`) may still end stealth.
+
+**Cat Druid opening (stealth only)**
+Code written on 29 Dec 2026, not yet built or run.
+- [ ] Cat Form and Prowl when the gates open, Dash on the way
+- Look for: cat Druids reach the enemy in stealth
+- How far the first version goes:
+  - Same 60 s, same walk and same limits for Dash as for the Rogue's Sprint. Bears and casters
+    are left alone.
+  - Upstream's Dash waits until the Druid is in stealth. Before, it was used up at the gates.
+  - On the way, everything that ends Prowl is blocked, also leaving Cat Form. So the Druid
+    does not heal or dispel until it has arrived.
+  - No opening attack of our own (Pounce) for now. In melee range upstream's rules take over.
 
 **4c: Priest and Warrior**
 - [ ] Priest, then Warrior, each tested before the next
