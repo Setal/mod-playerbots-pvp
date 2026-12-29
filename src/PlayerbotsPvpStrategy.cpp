@@ -24,6 +24,10 @@ namespace PlayerbotsPvp
         triggers.push_back(
             new TriggerNode("pvp break control", { NextAction("pvp break control", ACTION_EMERGENCY + 5.0f) }));
 
+        if (botAI->GetBot()->getClass() == CLASS_DEATH_KNIGHT)
+            triggers.push_back(
+                new TriggerNode("pvp block control", { NextAction("pvp block control", ACTION_EMERGENCY + 4.0f) }));
+
         // Upstream's "attack enemy player" has the same relevance, and is blocked while there is a plan.
         triggers.push_back(new TriggerNode("pvp wrong target", { NextAction("pvp attack planned target", 55.0f) }));
 

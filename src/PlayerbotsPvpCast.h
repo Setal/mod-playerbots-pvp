@@ -14,10 +14,7 @@ class SpellInfo;
 
 namespace PlayerbotsPvp
 {
-    // True for the classes whose crowd control the module casts itself. The others keep upstream's (FOLLOW-2).
-    bool HasControlRules(Player const* bot);
-
-    // The team wants somebody controlled, and this bot's class can help.
+    // The team wants somebody controlled.
     class PvpCastControlTrigger : public Trigger
     {
     public:
@@ -56,9 +53,12 @@ namespace PlayerbotsPvp
         bool TryControl(Situation& situation);
         // The bot may have to stop walking first. Returns false if this spell is no choice now.
         bool TryCast(char const* spell, Situation const& situation, bool halfDuration);
-        bool IsUsefulOn(SpellInfo const* spellInfo, Situation const& situation, uint32 castMs) const;
+        // travelMs: how long after the cast the control begins.
+        bool IsUsefulOn(SpellInfo const* spellInfo, Situation const& situation, uint32 castMs, uint32 travelMs) const;
         bool CanReach(SpellInfo const* spellInfo, Situation const& situation) const;
         bool CanChargeAt(SpellInfo const* spellInfo, Situation const& situation) const;
+        // For Druids and Shamans. Returns true if the bot can cast the spell now.
+        bool LeaveForm(SpellInfo const* spellInfo);
         // For Warriors. Returns true if the bot changed to a stance in which it can use the spell.
         bool ChangeStance(SpellInfo const* spellInfo, Situation const& situation);
         // Looks at the casts of the teammates. Returns false if one of them is about to control the enemy.
@@ -75,6 +75,7 @@ namespace PlayerbotsPvp
         uint32 _castAura = 0;           // what the target has if it worked
         uint32 _castStart = 0;
         uint32 _castMs = 0;
+        uint32 _travelMs = 0;
         ObjectGuid _castTarget;
 
         // CC-12

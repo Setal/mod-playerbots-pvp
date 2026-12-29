@@ -28,11 +28,43 @@ namespace PlayerbotsPvp
         uint32 _reactionMs = 0;
     };
 
-    // Uses Will of the Forsaken, Every Man for Himself or the medallion, whichever fits first.
+    // Druids change form against Polymorph and Hex (BREAK-6). Otherwise uses Will of the Forsaken, Every Man for
+    // Himself or the medallion, whichever fits first.
     class PvpBreakControlAction : public Action
     {
     public:
         PvpBreakControlAction(PlayerbotAI* botAI) : Action(botAI, "pvp break control") {}
+
+        bool Execute(Event event) override;
+
+    private:
+        MatchRef _matchRef;
+    };
+
+    // An enemy is casting control that would hit this Death Knight, and Anti-Magic Shell is ready (BREAK-8). Fires
+    // after a short reaction time (BREAK-5).
+    class PvpBlockControlTrigger : public Trigger
+    {
+    public:
+        PvpBlockControlTrigger(PlayerbotAI* botAI) : Trigger(botAI, "pvp block control") {}
+
+        bool IsActive() override;
+
+    private:
+        MatchRef _matchRef;
+        // The cast the bot is reacting to
+        ObjectGuid _caster;
+        uint32 _spell = 0;
+        uint32 _seenSince = 0;
+        uint32 _reactionMs = 0;
+        bool _lackOfPowerLogged = false;
+    };
+
+    // Anti-Magic Shell
+    class PvpBlockControlAction : public Action
+    {
+    public:
+        PvpBlockControlAction(PlayerbotAI* botAI) : Action(botAI, "pvp block control") {}
 
         bool Execute(Event event) override;
 

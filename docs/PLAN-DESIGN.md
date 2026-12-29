@@ -204,6 +204,7 @@ Score both options and take the better one. This is also very cheap.
   breaks on damage (Polymorph, Sap, Gouge, Blind, Repentance, Freezing Trap,
   Wyvern Sting, Hex, Seduction).
 - `CC-2` No area damage that would reach such an enemy. Use single-target spells.
+  Explosive Trap never: it stays on the ground and can break control that comes later.
 - `CC-3` Fear tolerates some damage: don't target a feared CC target, but stray
   damage is acceptable.
 - `CC-4` **Exception.** If the controlled enemy is the only one left alive, use the
@@ -286,6 +287,9 @@ racials and class tools. The medallion rules matter for bots that do have one, a
   could see that enemy. There is no spell hook (`PERF-1`), so check at each plan refresh
   whether the cooldown has started since the last one. Uses made out of sight stay
   unknown, and some may be missed; that is accepted.
+- `BREAK-8` Block control before it lands. When an enemy casts magic control on a Death Knight, it
+  answers with Anti-Magic Shell after the reaction time of `BREAK-5`. Not for damage, and not for
+  control that would last a quarter or less.
 
 **Dispels**
 - `DISPEL-1` Friendly order: control on the healer, control on a damage dealer during
@@ -403,7 +407,7 @@ exists but no strategy triggers it.
 | Death Knight | Strangulate, Gnaw | Chains of Ice, Death Grip | Chains unused as a peel; Gnaw missing |
 
 Do the first four classes completely before anything class-specific for the others:
-Rogue, Mage, Priest, Warrior. The one exception is their main control, which the others get in phase 4d.
+Rogue, Mage, Priest, Warrior. The one exception is their main control, which the others got in phase 4d.
 The first four cover stealth, cast control, healer and plain melee, and combine into many sensible 2v2 teams. Test teams are random, so expect many
 matches with unfinished classes and judge the finished ones.
 
@@ -548,7 +552,7 @@ Code written on 29 Dec 2026 and running in game, more matches to come.
     (`CC-6`) may still end stealth.
 
 **Cat Druid opening (stealth only)**
-Code written on 29 Dec 2026, not yet built or run.
+Code written on 29 Dec 2026, runs in game.
 - [ ] Cat Form and Prowl when the gates open, Dash on the way
 - Look for: cat Druids reach the enemy in stealth
 - How far the first version goes:
@@ -589,7 +593,7 @@ Code written on 29 Dec 2026, not yet built or run.
   - Intervene and Fear Ward are protection, not control, and belong to phase 5.
 
 **4d: main control of the other six classes**
-Planned on 29 Dec 2026, no code yet. Starts when 4c has been played. Test teams are random,
+Code of all six written together on 29 Dec 2026, runs in game. Test teams are random,
 so with these classes covered more matches say something about the rules.
 - [ ] In this order, each tested before the next:
 
@@ -607,6 +611,47 @@ so with these classes covered more matches say something about the rules.
   protect an ally, such as Hand of Protection, Grounding Totem or Master's Call. Protection for
   these classes stays in phase 8
 - Look for: as in 4b, with these classes in the team. Warlocks fear without a raid icon
+- How far the first version goes:
+  - Feral Druids (cats and bears) use Cyclone and Entangling Roots only while the spell is instant,
+    which means with Predator's Swiftness. Otherwise the cast costs more damage than it is worth.
+  - Druids and Shamans leave a form that does not allow the spell, if they have the mana for both
+    the spell and the way back into the form.
+  - Cyclone counts as lost on the kill target, like fears, because it makes the enemy immune.
+  - Healers use no control with a cast time while an ally is in danger, only instant control. So
+    a Restoration Druid or Shaman casts Cyclone or Hex only on the CC target in quiet moments.
+  - A Warlock who is itself the ally in danger may fear the kill target, like the Priest in 4c.
+  - Warlocks, casting Druids and Shamans have control with a cast time. So on the CC target
+    they save Death Coil for a kill chance (`CC-13`).
+  - Strangulate follows the rule for Silence: only casters, and only on a kill chance or to save
+    an ally.
+  - Freezing Arrow only under an enemy that stands still, with no other enemy player within about 5 yd.
+    Pets are not checked and can walk into the trap.
+  - Repentance does not work on Druids in animal form, nor Hex on trees. The bot does not try.
+  - `CC-2`: Explosive Trap is blocked in arenas at all times. Upstream puts it down whenever an
+    enemy is in melee range.
+
+**Anti-Magic Shell against control (`BREAK-8`)**
+Written on 29 Dec 2026, not yet built or run. Upstream never casts Anti-Magic Shell.
+- [ ] A Death Knight blocks Polymorph, Fear, Howl of Terror, Cyclone, Hex and Mind Control while
+      the enemy is still casting
+- How far the first version goes:
+  - Instant control cannot be answered, and roots are not worth the shell.
+  - Spells of enemy pets are not checked, so Seduction still lands.
+  - No runic power is saved for it. The log says when there was not enough.
+  - Upstream's Mind Freeze may stop the cast during the reaction time. Then the shell is kept.
+- Look for: `BREAK-8` in the log, with few lines about missing runic power
+
+**Druids shapeshift out of Polymorph and Hex (part of `BREAK-6`)**
+Written on 29 Dec 2026, not yet built or run. Changing form ends both, and the core allows it while
+controlled. Bots waited, because playerbots casts nothing while it is confused.
+- [ ] All Druids change into the form they fight in: Moonkin Form, Tree of Life, Cat or Bear Form
+- How far the first version goes:
+  - After the reaction time of `BREAK-5`, if at least 2 s are left (`BREAK-3`) and there is mana for the
+    form. It does not wait for a dispel or for danger, because a form has no cooldown.
+  - It comes before racials and the medallion.
+  - A healer or caster without its talent form uses Bear or Cat Form and leaves it at once.
+  - Only control: roots and slows are not a reason to change form yet.
+- Look for: `BREAK-6` in the log, and Druids that are sheep for less than a second
 
 ### Phase 5: healer survival and peeling
 - [ ] `HEAL-1` to `HEAL-6`, `PEEL-1` to `PEEL-5`, `DUO-4`. To send one
@@ -631,7 +676,7 @@ so with these classes covered more matches say something about the rules.
       form), Earthbind Totem, Chains of Ice, Concussive Shot, Freezing Trap (placed on the
       ground), and control by pets (Seduction, Gnaw)
 - [ ] Dispel rules
-- [ ] `BREAK-4`, `BREAK-6`, `TARGET-8`
+- [ ] `BREAK-4`, `BREAK-6` (Druids against Polymorph and Hex: see phase 4), `TARGET-8`
 - [ ] Tuning for 3v3, then 5v5
 
 ### Later: battlegrounds

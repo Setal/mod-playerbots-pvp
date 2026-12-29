@@ -39,6 +39,10 @@ namespace PlayerbotsPvp
         constexpr float AREA_MARGIN = 3.0f;
         constexpr float CHAIN_JUMP_RANGE = 10.0f;
 
+        // The second spell comes from the trap that the arrow leaves, so it is not in the spell data.
+        constexpr uint32 FREEZING_ARROW = 60192;
+        constexpr uint32 FREEZING_ARROW_EFFECT = 60210;
+
         // KICK-1: a heal on somebody below this health decides the fight.
         constexpr float DECISIVE_HEAL_HEALTH_PCT = 50.0f;
 
@@ -202,7 +206,8 @@ namespace PlayerbotsPvp
 
     bool IsLostWhenAttacked(SpellInfo const* spellInfo)
     {
-        return BreaksOnDamage(spellInfo) || spellInfo->HasAura(SPELL_AURA_MOD_FEAR);
+        return BreaksOnDamage(spellInfo) || spellInfo->HasAura(SPELL_AURA_MOD_FEAR) ||
+               spellInfo->HasAura(SPELL_AURA_SCHOOL_IMMUNITY);
     }
 
     bool TakesOutOfFight(SpellInfo const* spellInfo)
@@ -213,6 +218,9 @@ namespace PlayerbotsPvp
 
     SpellInfo const* GetControlInfo(SpellInfo const* spellInfo)
     {
+        if (spellInfo->Id == FREEZING_ARROW)
+            return sSpellMgr->AssertSpellInfo(FREEZING_ARROW_EFFECT);
+
         for (SpellEffectInfo const& effect : spellInfo->Effects)
         {
             if (!effect.IsEffect(SPELL_EFFECT_TRIGGER_SPELL))

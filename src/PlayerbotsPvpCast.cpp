@@ -46,6 +46,13 @@ namespace PlayerbotsPvp
         // A new stance costs rage, and upstream changes back to its own.
         constexpr uint32 STANCE_RETRY_MS = 5000;
 
+        // Freezing Arrow puts a trap under the target. It needs a moment to arm, and takes the first enemy it finds.
+        constexpr uint32 FREEZING_ARROW = 60192;
+        constexpr uint32 TRAP_ARMING_MS = 1000;
+        constexpr float TRAP_RADIUS = 2.5f;
+        // Until a control spell that had to fly shows on the target
+        constexpr uint32 LANDING_MARGIN_MS = 500;
+
         // Cheapest first (CC-13).
         constexpr std::array<char const*, 3> MAGE_CC_TARGET = {"polymorph", "dragon's breath", "deep freeze"};
         constexpr std::array<char const*, 5> MAGE_ATTACKER = {"deep freeze", "dragon's breath", "polymorph",
@@ -60,6 +67,16 @@ namespace PlayerbotsPvp
         constexpr std::array<char const*, 7> WARRIOR_ATTACKER = {"intercept", "concussion blow", "shockwave",
                                                                  "intimidating shout", "disarm", "piercing howl",
                                                                  "hamstring"};
+
+        constexpr std::array<char const*, 2> WARLOCK_CC_TARGET = {"fear", "death coil"};
+        constexpr std::array<char const*, 3> WARLOCK_ATTACKER = {"death coil", "howl of terror", "fear"};
+        constexpr std::array<char const*, 1> DRUID_CC_TARGET = {"cyclone"};
+        constexpr std::array<char const*, 2> DRUID_ATTACKER = {"cyclone", "entangling roots"};
+        constexpr std::array<char const*, 2> PALADIN_SPELLS = {"repentance", "hammer of justice"};
+        constexpr std::array<char const*, 1> SHAMAN_SPELLS = {"hex"};
+        constexpr std::array<char const*, 1> DEATH_KNIGHT_SPELLS = {"strangulate"};
+        constexpr std::array<char const*, 2> HUNTER_CC_TARGET = {"freezing arrow", "scatter shot"};
+        constexpr std::array<char const*, 2> HUNTER_ATTACKER = {"scatter shot", "freezing arrow"};
 
         constexpr std::array<std::pair<uint32, ShapeshiftForm>, 3> STANCES = {{
             {2458, FORM_BERSERKERSTANCE},
@@ -93,13 +110,54 @@ namespace PlayerbotsPvp
                     return PRIEST_SPELLS;
                 case CLASS_WARRIOR:
                     return savesAlly ? std::span<char const* const>(WARRIOR_ATTACKER) : WARRIOR_CC_TARGET;
+                case CLASS_WARLOCK:
+                    return savesAlly ? std::span<char const* const>(WARLOCK_ATTACKER) : WARLOCK_CC_TARGET;
+                case CLASS_DRUID:
+                    return savesAlly ? std::span<char const* const>(DRUID_ATTACKER) : DRUID_CC_TARGET;
+                case CLASS_PALADIN:
+                    return PALADIN_SPELLS;
+                case CLASS_SHAMAN:
+                    return SHAMAN_SPELLS;
+                case CLASS_DEATH_KNIGHT:
+                    return DEATH_KNIGHT_SPELLS;
+                case CLASS_HUNTER:
+                    return savesAlly ? std::span<char const* const>(HUNTER_ATTACKER) : HUNTER_CC_TARGET;
                 default:
                     return {};
             }
         }
 
+        // For cats and bears a cast costs more than the control is worth: they would leave their form and stand still.
+        // With Predator's Swiftness it is instant.
+        bool HasOnlyInstantCasts(Player* bot)
+        {
+            return bot->getClass() == CLASS_DRUID && PlayerbotAI::IsMelee(bot, true);
+        }
+
         // The others have only instant control.
-        bool HasControlWithCastTime(Player const* bot) { return bot->getClass() == CLASS_MAGE; }
+        bool HasControlWithCastTime(Player* bot)
+        {
+            switch (bot->getClass())
+            {
+                case CLASS_MAGE:
+                case CLASS_SHAMAN:
+                case CLASS_WARLOCK:
+                    return true;
+                case CLASS_DRUID:
+                    return !HasOnlyInstantCasts(bot);
+                default:
+                    return false;
+            }
+        }
+
+        uint32 GetTravelTime(SpellInfo const* spellInfo, Player const* bot, Player const* target)
+        {
+            uint32 const armingMs = spellInfo->Id == FREEZING_ARROW ? TRAP_ARMING_MS : 0;
+            if (spellInfo->Speed <= 0.0f)
+                return armingMs;
+
+            return armingMs + uint32(bot->GetExactDist(target) / spellInfo->Speed * IN_MILLISECONDS);
+        }
 
         // 0 for a spell with a single target
         float GetAreaRadius(SpellInfo const* spellInfo, Player* bot)
@@ -151,6 +209,10 @@ namespace PlayerbotsPvp
         // The damage of a spell like Intercept can still work when its stun does not.
         bool IsImmuneTo(Player* target, SpellInfo const* spellInfo, SpellInfo const* controlInfo)
         {
+            // Repentance on a bear, Hex on a tree
+            if (!spellInfo->CheckTargetCreatureType(target))
+                return true;
+
             if (target->IsImmunedToSpell(spellInfo) || target->IsImmunedToSpell(controlInfo))
                 return true;
 
@@ -172,25 +234,8 @@ namespace PlayerbotsPvp
         }
     }
 
-    bool HasControlRules(Player const* bot)
-    {
-        switch (bot->getClass())
-        {
-            case CLASS_MAGE:
-            case CLASS_PRIEST:
-            case CLASS_ROGUE:
-            case CLASS_WARRIOR:
-                return true;
-            default:
-                return false;
-        }
-    }
-
     bool PvpCastControlTrigger::IsActive()
     {
-        if (!HasControlRules(bot))
-            return false;
-
         Match* match = _matchRef.GetWithNewRules(bot);
         if (!match)
             return false;
@@ -207,6 +252,9 @@ namespace PlayerbotsPvp
 
         uint32 const now = getMSTime();
         CheckLastCast(now);
+        // Still on its way
+        if (_castSpell)
+            return false;
 
         TeamPlan const& plan = match->GetPlan(bot);
         ObjectGuid const ccTargetGuid = plan.GetCcTarget();
@@ -226,8 +274,9 @@ namespace PlayerbotsPvp
             situation.target = ObjectAccessor::GetPlayer(*bot, attackerGuid);
             situation.savesAlly = true;
             situation.mayBreak = !plan.IsBeingAttacked(attackerGuid);
-            // A Priest about to die has little else. The team can go on, since a fear tolerates some damage.
-            situation.mayFearAnyone = bot->getClass() == CLASS_PRIEST && plan.GetAllyInDanger() == bot->GetGUID();
+            // A Priest or Warlock about to die has little else. The team can go on, since a fear tolerates some damage.
+            situation.mayFearAnyone = (bot->getClass() == CLASS_PRIEST || bot->getClass() == CLASS_WARLOCK) &&
+                                      plan.GetAllyInDanger() == bot->GetGUID();
             if (TryControl(situation))
                 return true;
         }
@@ -296,7 +345,8 @@ namespace PlayerbotsPvp
             return false;
 
         uint32 const castMs = spellInfo->CalcCastTime(bot);
-        if (!IsUsefulOn(spellInfo, situation, castMs) || !CanReach(spellInfo, situation) ||
+        uint32 const travelMs = GetTravelTime(spellInfo, bot, target);
+        if (!IsUsefulOn(spellInfo, situation, castMs, travelMs) || !CanReach(spellInfo, situation) ||
             ReflectsOrResists(target, spellInfo) || IsImmuneTo(target, spellInfo, controlInfo))
             return false;
 
@@ -315,6 +365,9 @@ namespace PlayerbotsPvp
         if (bot->getClass() == CLASS_WARRIOR &&
             spellInfo->CheckShapeshift(bot->GetShapeshiftForm()) != SPELL_CAST_OK)
             return ChangeStance(spellInfo, situation);
+
+        if ((bot->getClass() == CLASS_DRUID || bot->getClass() == CLASS_SHAMAN) && !LeaveForm(spellInfo))
+            return false;
 
         if (!botAI->CanCastSpell(spellId, target))
             return false;
@@ -341,7 +394,27 @@ namespace PlayerbotsPvp
         _castAura = controlInfo->Id;
         _castStart = now;
         _castMs = castMs;
+        _travelMs = travelMs ? travelMs + LANDING_MARGIN_MS : 0;
         _castTarget = target->GetGUID();
+        return true;
+    }
+
+    bool PvpCastControlAction::LeaveForm(SpellInfo const* spellInfo)
+    {
+        if (spellInfo->CheckShapeshift(bot->GetShapeshiftForm()) == SPELL_CAST_OK)
+            return true;
+
+        Unit::AuraEffectList const& forms = bot->GetAuraEffectsByType(SPELL_AURA_MOD_SHAPESHIFT);
+        if (forms.empty())
+            return false;
+
+        // Upstream changes back afterwards, and that costs mana too.
+        SpellInfo const* formInfo = forms.front()->GetSpellInfo();
+        if (int32(bot->GetPower(POWER_MANA)) < spellInfo->CalcPowerCost(bot, spellInfo->GetSchoolMask()) +
+                                                   formInfo->CalcPowerCost(bot, formInfo->GetSchoolMask()))
+            return false;
+
+        bot->RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT);
         return true;
     }
 
@@ -370,8 +443,14 @@ namespace PlayerbotsPvp
         return false;
     }
 
-    bool PvpCastControlAction::IsUsefulOn(SpellInfo const* spellInfo, Situation const& situation, uint32 castMs) const
+    bool PvpCastControlAction::IsUsefulOn(SpellInfo const* spellInfo, Situation const& situation, uint32 castMs,
+                                          uint32 travelMs) const
     {
+        // A healer cannot stop healing for a whole cast while an ally may die.
+        if (castMs && (HasOnlyInstantCasts(bot) || (situation.savesAlly && PlayerbotAI::IsHeal(bot))))
+            return false;
+
+        uint32 const landsInMs = castMs + travelMs;
         Player const* target = situation.target;
         SpellInfo const* controlInfo = GetControlInfo(spellInfo);
         DiminishingGroup const group = GetDiminishingReturnsGroupForSpell(controlInfo, false);
@@ -379,7 +458,7 @@ namespace PlayerbotsPvp
         // CC-9 and CC-11: what counts is the moment the spell lands.
         if (situation.control)
         {
-            int32 const leftWhenLanded = situation.control->GetDuration() - int32(castMs);
+            int32 const leftWhenLanded = situation.control->GetDuration() - int32(landsInMs);
             if (leftWhenLanded > CHAIN_MS)
                 return false;
 
@@ -388,7 +467,7 @@ namespace PlayerbotsPvp
                 return false;
         }
 
-        if (BreaksOnDamage(controlInfo) && (!situation.mayBreak || HasDotAt(target, castMs)))
+        if (BreaksOnDamage(controlInfo) && (!situation.mayBreak || HasDotAt(target, landsInMs)))
             return false;
 
         if (IsLostWhenAttacked(controlInfo) && !situation.mayBreak && !situation.mayFearAnyone)
@@ -434,6 +513,21 @@ namespace PlayerbotsPvp
     bool PvpCastControlAction::CanReach(SpellInfo const* spellInfo, Situation const& situation) const
     {
         Player const* target = situation.target;
+        if (spellInfo->Id == FREEZING_ARROW)
+        {
+            // It would walk out of the trap, or somebody else into it.
+            if (target->isMoving())
+                return false;
+
+            for (EnemyState const& state : situation.enemies->enemies)
+            {
+                Player const* enemy =
+                    state.guid == target->GetGUID() ? nullptr : ObjectAccessor::GetPlayer(*bot, state.guid);
+                if (enemy && enemy->GetExactDist(target) <= TRAP_RADIUS + AREA_MARGIN)
+                    return false;
+            }
+        }
+
         float const radius = GetAreaRadius(spellInfo, bot);
         if (radius <= 0.0f)
         {
@@ -548,11 +642,15 @@ namespace PlayerbotsPvp
         if (!_castSpell)
             return;
 
+        uint32 const age = getMSTimeDiff(_castStart, now);
+        if (_travelMs && age < _castMs + _travelMs)
+            return;
+
         uint32 const spellId = _castSpell;
         _castSpell = 0;
 
         // Too long ago to tell
-        if (getMSTimeDiff(_castStart, now) > _castMs + RETRY_MS)
+        if (age > _castMs + _travelMs + RETRY_MS)
             return;
 
         Player const* target = ObjectAccessor::GetPlayer(*bot, _castTarget);

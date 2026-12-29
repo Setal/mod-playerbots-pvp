@@ -10,7 +10,6 @@
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "Playerbots.h"
-#include "PlayerbotsPvpCast.h"
 #include "PlayerbotsPvpLog.h"
 #include "PlayerbotsPvpOpening.h"
 #include "SpellInfo.h"
@@ -34,10 +33,9 @@ namespace PlayerbotsPvp
             bool aroundCaster;
         };
 
-        constexpr std::array<HiddenArea, 11> HIDDEN_AREAS = {{
+        constexpr std::array<HiddenArea, 10> HIDDEN_AREAS = {{
             {"blade flurry", 10.0f, true},
             {"death and decay", 13.0f, false},
-            {"explosive trap", 13.0f, true},
             {"fire nova", 13.0f, true},
             {"killing spree", 13.0f, true},
             {"living bomb", 13.0f, false},
@@ -200,13 +198,20 @@ namespace PlayerbotsPvp
         if (spell == "every man for himself" || spell == "will of the forsaken")
             return true;
 
+        // CC-2: it stays on the ground, so it can still break control that nobody has cast yet.
+        if (spell == "explosive trap")
+        {
+            LogBlock("CC-2", nullptr, spell);
+            return true;
+        }
+
         SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(AI_VALUE2(uint32, "spell id", spell));
         if (spellInfo && GetDiminishingReturnsGroupForSpell(spellInfo, false) != DIMINISHING_NONE)
         {
             Unit* target = action->GetTarget();
-            // FOLLOW-1: "pvp cast control" decides about control that breaks on damage, and about fears. Stuns and
+            // FOLLOW-1: "pvp cast control" decides about control that is lost when the team attacks. Stuns and
             // roots are also part of the normal rotation, and Silence is upstream's interrupt.
-            if (HasControlRules(bot) && (!plan.GetKillTarget().IsEmpty() || !plan.GetCcTarget().IsEmpty()) &&
+            if ((!plan.GetKillTarget().IsEmpty() || !plan.GetCcTarget().IsEmpty()) &&
                 TakesOutOfFight(spellInfo) && IsLostWhenAttacked(spellInfo))
             {
                 LogBlock("FOLLOW-1", target, spell);

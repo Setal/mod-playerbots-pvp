@@ -12,10 +12,12 @@
 #include "Playerbots.h"
 #include "PlayerbotsPvpLog.h"
 #include "Random.h"
+#include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "Timer.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
@@ -27,8 +29,14 @@ namespace PlayerbotsPvp
     {
         enum BreakSpells
         {
+            SPELL_CAT_FORM = 768,
+            SPELL_BEAR_FORM = 5487,
             SPELL_WILL_OF_THE_FORSAKEN = 7744,
+            SPELL_DIRE_BEAR_FORM = 9634,
+            SPELL_MOONKIN_FORM = 24858,
+            SPELL_TREE_OF_LIFE = 33891,
             SPELL_PVP_TRINKET = 42292,
+            SPELL_ANTI_MAGIC_SHELL = 48707,
             SPELL_EVERY_MAN_FOR_HIMSELF = 59752,
         };
 
@@ -108,6 +116,51 @@ namespace PlayerbotsPvp
                    CanUseRacial(bot, SPELL_WILL_OF_THE_FORSAKEN);
         }
 
+        // The form this Druid fights in. Without the talent for it any other form does.
+        std::array<uint32, 4> GetForms(Player* bot)
+        {
+            if (PlayerbotAI::IsHeal(bot, true))
+                return {SPELL_TREE_OF_LIFE, SPELL_DIRE_BEAR_FORM, SPELL_BEAR_FORM, SPELL_CAT_FORM};
+
+            // Not by spec: that looks at the current form, and a controlled Druid has none.
+            if (PlayerbotAI::IsTank(bot))
+                return {SPELL_DIRE_BEAR_FORM, SPELL_BEAR_FORM, SPELL_CAT_FORM, 0};
+
+            if (PlayerbotAI::IsMelee(bot, true))
+                return {SPELL_CAT_FORM, SPELL_DIRE_BEAR_FORM, SPELL_BEAR_FORM, 0};
+
+            return {SPELL_MOONKIN_FORM, SPELL_DIRE_BEAR_FORM, SPELL_BEAR_FORM, SPELL_CAT_FORM};
+        }
+
+        // Changing into a form frees a Druid from Polymorph and Hex, and can be done while controlled by them. Returns
+        // the form to use, or nullptr if this control does not end that way or the bot cannot pay for a form.
+        SpellInfo const* FindFormAgainst(Player* bot, Aura const* control)
+        {
+            if (bot->getClass() != CLASS_DRUID || control->GetSpellInfo()->Mechanic != MECHANIC_POLYMORPH)
+                return nullptr;
+
+            for (uint32 const form : GetForms(bot))
+            {
+                if (!form || !bot->HasSpell(form))
+                    continue;
+
+                SpellInfo const* formInfo = sSpellMgr->AssertSpellInfo(form);
+                if (int32(bot->GetPower(POWER_MANA)) >= formInfo->CalcPowerCost(bot, formInfo->GetSchoolMask()))
+                    return formInfo;
+            }
+
+            return nullptr;
+        }
+
+        // Healers and casters can do little in animal form.
+        void LeaveAnimalForm(Player* bot)
+        {
+            ShapeshiftForm const form = bot->GetShapeshiftForm();
+            if (!PlayerbotAI::IsMelee(bot, true) &&
+                (form == FORM_CAT || form == FORM_BEAR || form == FORM_DIREBEAR))
+                bot->RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT);
+        }
+
         bool IsMedallion(Item const* item)
         {
             for (auto const& spell : item->GetTemplate()->Spells)
@@ -130,10 +183,10 @@ namespace PlayerbotsPvp
             return nullptr;
         }
 
-        bool HasWayOut(Player const* bot, Aura const* control)
+        bool HasWayOut(Player* bot, Aura const* control)
         {
-            return CanUseWillOfTheForsaken(bot, control) || CanUseRacial(bot, SPELL_EVERY_MAN_FOR_HIMSELF) ||
-                   FindReadyMedallion(bot);
+            return FindFormAgainst(bot, control) || CanUseWillOfTheForsaken(bot, control) ||
+                   CanUseRacial(bot, SPELL_EVERY_MAN_FOR_HIMSELF) || FindReadyMedallion(bot);
         }
 
         template <class Check>
@@ -180,6 +233,10 @@ namespace PlayerbotsPvp
             if (left < MIN_LEFT_MS)
                 return nullptr;
 
+            // BREAK-6: a form has no cooldown, so there is nothing to save it for.
+            if (FindFormAgainst(bot, control.aura))
+                return "costs only mana";
+
             Unit const* target = ObjectAccessor::GetPlayer(*bot, match->GetPlan(bot).GetTargetFor(bot->GetGUID()));
             Settings const& settings = GetSettings();
 
@@ -225,6 +282,59 @@ namespace PlayerbotsPvp
             bot->GetSession()->HandleUseItemOpcode(packet);
             return bot->GetSpellHistory()->HasCooldown(SPELL_PVP_TRINKET);
         }
+
+        struct IncomingControl
+        {
+            Player* caster = nullptr;
+            SpellInfo const* spellInfo = nullptr;
+        };
+
+        bool WillHit(Spell const* spell, Player* caster, Player const* bot)
+        {
+            if (spell->m_targets.GetUnitTargetGUID() == bot->GetGUID())
+                return true;
+
+            // Howl of Terror
+            for (SpellEffectInfo const& effect : spell->GetSpellInfo()->Effects)
+                if (effect.IsEffect() && effect.IsTargetingArea() &&
+                    caster->GetExactDist(bot) <= effect.CalcRadius(caster))
+                    return true;
+
+            return false;
+        }
+
+        // False also if the bot is immune to it already, or if it would last too short to matter.
+        bool IsControlWorthBlocking(SpellInfo const* spellInfo, Player const* caster, Player* bot)
+        {
+            // Mind Control is not among the spells that TakesOutOfFight knows, since bots do not cast it.
+            if ((!TakesOutOfFight(spellInfo) && !spellInfo->HasAura(SPELL_AURA_MOD_POSSESS)) ||
+                !(spellInfo->GetSchoolMask() & SPELL_SCHOOL_MASK_MAGIC))
+                return false;
+
+            return bot->GetDiminishing(GetDiminishingReturnsGroupForSpell(spellInfo, false)) < DIMINISHING_LEVEL_3 &&
+                   !bot->IsImmunedToSpell(spellInfo, caster);
+        }
+
+        IncomingControl FindIncomingControl(Player* bot, EnemyList const& enemies)
+        {
+            for (EnemyState const& state : enemies.enemies)
+            {
+                Player* enemy = ObjectAccessor::GetPlayer(*bot, state.guid);
+                if (!enemy)
+                    continue;
+
+                // Mind Control is a channel, but has a cast time before it.
+                for (CurrentSpellTypes const type : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL})
+                {
+                    Spell const* spell = enemy->GetCurrentSpell(type);
+                    if (spell && spell->getState() == SPELL_STATE_PREPARING && WillHit(spell, enemy, bot) &&
+                        IsControlWorthBlocking(spell->GetSpellInfo(), enemy, bot))
+                        return {enemy, spell->GetSpellInfo()};
+                }
+            }
+
+            return {};
+        }
     }
 
     bool PvpBreakControlTrigger::IsActive()
@@ -266,6 +376,17 @@ namespace PlayerbotsPvp
         // The control is gone afterwards, so describe it first.
         std::string const what = std::string(control.aura->GetSpellInfo()->SpellName[0]) + ", " + reason;
 
+        if (SpellInfo const* formInfo = FindFormAgainst(bot, control.aura))
+        {
+            // Fails during the global cooldown. Then try again, and do not waste a racial or the medallion.
+            if (!botAI->CastSpell(formInfo->Id, bot))
+                return false;
+
+            LeaveAnimalForm(bot);
+            PVP_DECISION(bot, "BREAK-6", nullptr, std::string(formInfo->SpellName[0]) + " against " + what);
+            return true;
+        }
+
         char const* tool = nullptr;
         if (CanUseWillOfTheForsaken(bot, control.aura) && botAI->CastSpell(SPELL_WILL_OF_THE_FORSAKEN, bot))
             tool = "Will of the Forsaken";
@@ -279,6 +400,67 @@ namespace PlayerbotsPvp
             return false;
 
         PVP_DECISION(bot, "BREAK-2", nullptr, std::string(tool) + " against " + what);
+        return true;
+    }
+
+    bool PvpBlockControlTrigger::IsActive()
+    {
+        if (!bot->HasSpell(SPELL_ANTI_MAGIC_SHELL) || bot->GetSpellHistory()->HasCooldown(SPELL_ANTI_MAGIC_SHELL))
+            return false;
+
+        Match* match = _matchRef.GetWithNewRules(bot);
+        if (!match)
+            return false;
+
+        IncomingControl const incoming = FindIncomingControl(bot, match->GetEnemies(bot));
+        if (!incoming.caster)
+        {
+            _caster.Clear();
+            return false;
+        }
+
+        uint32 const now = getMSTime();
+        if (_caster != incoming.caster->GetGUID() || _spell != incoming.spellInfo->Id)
+        {
+            Settings const& settings = GetSettings();
+            _caster = incoming.caster->GetGUID();
+            _spell = incoming.spellInfo->Id;
+            _seenSince = now;
+            _reactionMs = urand(settings.breakDelayMinMs, settings.breakDelayMaxMs);
+            _lackOfPowerLogged = false;
+        }
+
+        if (getMSTimeDiff(_seenSince, now) < _reactionMs)
+            return false;
+
+        SpellInfo const* shellInfo = sSpellMgr->AssertSpellInfo(SPELL_ANTI_MAGIC_SHELL);
+        if (int32(bot->GetPower(POWER_RUNIC_POWER)) >= shellInfo->CalcPowerCost(bot, shellInfo->GetSchoolMask()))
+            return true;
+
+        if (!_lackOfPowerLogged)
+        {
+            _lackOfPowerLogged = true;
+            PVP_DECISION(bot, "BREAK-8", incoming.caster,
+                         std::string("not enough runic power for Anti-Magic Shell against ") +
+                             incoming.spellInfo->SpellName[0]);
+        }
+
+        return false;
+    }
+
+    bool PvpBlockControlAction::Execute(Event /*event*/)
+    {
+        Match* match = _matchRef.GetWithNewRules(bot);
+        if (!match)
+            return false;
+
+        IncomingControl const incoming = FindIncomingControl(bot, match->GetEnemies(bot));
+        if (!incoming.caster || !botAI->CanCastSpell(SPELL_ANTI_MAGIC_SHELL, bot) ||
+            !botAI->CastSpell(SPELL_ANTI_MAGIC_SHELL, bot))
+            return false;
+
+        PVP_DECISION(bot, "BREAK-8", incoming.caster,
+                     std::string("Anti-Magic Shell against ") + incoming.spellInfo->SpellName[0]);
         return true;
     }
 

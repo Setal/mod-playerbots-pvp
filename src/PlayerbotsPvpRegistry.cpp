@@ -55,6 +55,8 @@ namespace PlayerbotsPvp
                 { return new PvpTargetControlledTrigger(botAI); };
                 creators["pvp break control"] = [](PlayerbotAI* botAI) -> Trigger*
                 { return new PvpBreakControlTrigger(botAI); };
+                creators["pvp block control"] = [](PlayerbotAI* botAI) -> Trigger*
+                { return new PvpBlockControlTrigger(botAI); };
                 creators["pvp cast control"] = [](PlayerbotAI* botAI) -> Trigger*
                 { return new PvpCastControlTrigger(botAI); };
                 creators["pvp wrong target"] = [](PlayerbotAI* botAI) -> Trigger*
@@ -73,6 +75,8 @@ namespace PlayerbotsPvp
             {
                 creators["pvp break control"] = [](PlayerbotAI* botAI) -> Action*
                 { return new PvpBreakControlAction(botAI); };
+                creators["pvp block control"] = [](PlayerbotAI* botAI) -> Action*
+                { return new PvpBlockControlAction(botAI); };
                 creators["pvp cast control"] = [](PlayerbotAI* botAI) -> Action*
                 { return new PvpCastControlAction(botAI); };
                 creators["pvp attack planned target"] = [](PlayerbotAI* botAI) -> Action*
