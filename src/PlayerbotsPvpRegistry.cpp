@@ -11,7 +11,9 @@
 #include "MageAiObjectContext.h"
 #include "PaladinAiObjectContext.h"
 #include "PlayerbotsPvpBreak.h"
+#include "PlayerbotsPvpCast.h"
 #include "PlayerbotsPvpGuard.h"
+#include "PlayerbotsPvpOpening.h"
 #include "PlayerbotsPvpStrategy.h"
 #include "PlayerbotsPvpTarget.h"
 #include "PriestAiObjectContext.h"
@@ -28,8 +30,8 @@ namespace PlayerbotsPvp
         // Built-in names the module overrides or relies on. Add a name here whenever a rule starts to use it.
         constexpr std::array<char const*, 1> REQUIRED_STRATEGIES = {"arena"};
         constexpr std::array<char const*, 1> REQUIRED_TRIGGERS = {"no possible targets"};
-        constexpr std::array<char const*, 5> REQUIRED_ACTIONS = {
-            "arena tactics", "drop target", "every man for himself", "use trinket", "will of the forsaken"};
+        constexpr std::array<char const*, 6> REQUIRED_ACTIONS = {
+            "arena tactics", "drop target", "every man for himself", "melee", "use trinket", "will of the forsaken"};
         constexpr std::array<char const*, 4> REQUIRED_VALUES = {
             "current target", "prioritized targets", "rti", "spell id"};
 
@@ -53,10 +55,14 @@ namespace PlayerbotsPvp
                 { return new PvpTargetControlledTrigger(botAI); };
                 creators["pvp break control"] = [](PlayerbotAI* botAI) -> Trigger*
                 { return new PvpBreakControlTrigger(botAI); };
+                creators["pvp cast control"] = [](PlayerbotAI* botAI) -> Trigger*
+                { return new PvpCastControlTrigger(botAI); };
                 creators["pvp wrong target"] = [](PlayerbotAI* botAI) -> Trigger*
                 { return new PvpWrongTargetTrigger(botAI); };
                 creators["pvp stuck in pipe"] = [](PlayerbotAI* botAI) -> Trigger*
                 { return new PvpStuckInPipeTrigger(botAI); };
+                creators["pvp rogue opening"] = [](PlayerbotAI* botAI) -> Trigger*
+                { return new PvpRogueOpeningTrigger(botAI); };
             }
         };
 
@@ -67,10 +73,14 @@ namespace PlayerbotsPvp
             {
                 creators["pvp break control"] = [](PlayerbotAI* botAI) -> Action*
                 { return new PvpBreakControlAction(botAI); };
+                creators["pvp cast control"] = [](PlayerbotAI* botAI) -> Action*
+                { return new PvpCastControlAction(botAI); };
                 creators["pvp attack planned target"] = [](PlayerbotAI* botAI) -> Action*
                 { return new PvpAttackPlannedTargetAction(botAI); };
                 creators["pvp leave pipe"] = [](PlayerbotAI* botAI) -> Action*
                 { return new PvpLeavePipeAction(botAI); };
+                creators["pvp rogue opening"] = [](PlayerbotAI* botAI) -> Action*
+                { return new PvpRogueOpeningAction(botAI); };
                 creators["use trinket"] = [](PlayerbotAI* botAI) -> Action* { return new PvpUseTrinketAction(botAI); };
             }
         };

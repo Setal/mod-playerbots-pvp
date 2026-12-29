@@ -18,7 +18,7 @@ class DropTargetAction;
 namespace PlayerbotsPvp
 {
     // Stops a bot from breaking its team's crowd control, from casting control that would be wasted, and from
-    // choosing its own target while the team has a plan.
+    // choosing its own target while the team has a plan. Also keeps a Rogue in stealth until its first attack.
     class PvpGuardMultiplier : public Multiplier
     {
     public:
@@ -28,8 +28,9 @@ namespace PlayerbotsPvp
 
     private:
         bool IsAttackBlocked(AttackAction* action, EnemyList const& enemies, ObjectGuid planned);
+        bool IsStealthLost(Action* action, Match& match);
         bool IsDropBlocked(DropTargetAction* action, EnemyList const& enemies, ObjectGuid planned);
-        bool IsSpellBlocked(CastSpellAction* action, EnemyList const& enemies);
+        bool IsSpellBlocked(CastSpellAction* action, EnemyList const& enemies, TeamPlan const& plan);
         void LogBlock(char const* rule, Unit const* target, std::string const& what);
 
         MatchRef _matchRef;

@@ -67,23 +67,24 @@ each bot then follows as far as its own situation allows.
 ### 2.1 Team plan
 
 One per team per match, refreshed on demand (`PERF-3`). It is a few IDs, flags and
-timestamps, built in two steps. Step 1 is useful without step 2.
+timestamps. It says what the team wants, never which bot does it (`PLAN-2`).
 
-| Step | Field | Meaning |
-| --- | --- | --- |
-| 1 | Kill target | The enemy everyone damages |
-| 1 | CC target | The enemy to keep out of the fight, never the kill target (`CC-6` may still stun or slow the kill target) |
-| 1 | Ally in danger | Yes/no: an ally is below 35%, or below 60% with our healer controlled |
-| 1 | Kill chance | Yes/no: see `KILL-1` |
-| 2 | CC booking | Who casts which control on whom, and until when |
-| 2 | Interrupt booking | Who takes the next important cast |
-| 2 | Peel booking | Which ally needs help, from which enemy, and who answers |
+| Field | Meaning |
+| --- | --- |
+| Kill target | The enemy everyone damages |
+| CC target | The enemy to keep out of the fight, never the kill target (`CC-6` may still stun or slow the kill target) |
+| Ally in danger | Yes/no: an ally is below 35%, or below 60% with our healer controlled |
+| Kill chance | Yes/no: see `KILL-1` |
 
 - `PLAN-1` The two yes/no fields are plain facts, recalculated at each refresh. They have
   no memory, no transitions, and can both be true. Each bot reads them in its own rules;
   the team never switches into a different way of playing.
-- `PLAN-2` A booking expires after about 2 s or when its owner dies, is controlled or
-  loses line of sight, so a stuck bot never blocks the team.
+- `PLAN-2` **Look before casting.** Nobody books work. A bot about to use control first
+  looks whether a teammate, human or bot, is already casting control on that enemy, or
+  has just controlled it, and then waits. This is enough because the bots of a match
+  think one after another in one thread: a cast is visible to teammates once it starts,
+  and most instant control lands at once. A spell still in flight can be missed; that rare
+  overlap is accepted.
 - `PLAN-3` With no valid plan, a bot falls back to normal upstream behaviour.
 
 ### 2.2 Making bots follow the plan
@@ -92,7 +93,8 @@ Storing the plan is easy. The upstream rotation doesn't know it exists and will 
 kick, stun, use cooldowns and switch targets by its own rules. This is most of the work.
 
 - `FOLLOW-1` For each action the plan controls, block the upstream version in arenas and
-  offer our own. Four groups: target switches, control, interrupts, big cooldowns.
+  offer our own. Three groups: target switches, control, big cooldowns. Interrupts
+  stay with upstream (section 5).
 - `FOLLOW-2` Go one class at a time, in the order Rogue, Mage, Priest, Warrior, then the
   rest. A class not done yet follows only the kill target and `CC-1`, and keeps upstream
   behaviour for the rest.
@@ -103,8 +105,8 @@ kick, stun, use cooldowns and switch targets by its own rules. This is most of t
 
 1. Break control on self, if justified (section 6)
 2. Prevent a death: own defensive, then an ally's
-3. Take the booked interrupt
-4. Take the booked crowd control
+3. Interrupt, by upstream rules (section 5)
+4. Control the CC target, if it needs it and nobody else is doing it (`PLAN-2`)
 5. Answer a peel request (before 4 when an ally is in danger)
 6. Fix position, if currently useless (out of range or line of sight)
 7. Burst and stuns on a kill chance
@@ -140,7 +142,8 @@ must not weaken them. The kill target is the first of these that applies:
   movement rules.
 - `HUMAN-8` **Bots never place or move raid icons.** An icon therefore always means a
   human order.
-- `HUMAN-9` Bots never book work for a human. They fill in around them.
+- `HUMAN-9` Bots never count on a human to do something. They look at what the human is
+  casting and fill in around it.
 - `HUMAN-10` Only orders from the bot's own side count, through upstream's own
   permission checks. So `attack` works only for bots you are master of. For other
   teammate bots, the skull icon is the way to give orders.
@@ -245,32 +248,20 @@ Trap in game, since their type comes from spell data.
 
 - `CC-10` Before casting: target not already controlled, DR acceptable, target not
   immune or reflecting, in range and sight, none of our DoTs ticking (for control
-  that breaks on damage), and the booking is ours.
+  that breaks on damage), and no teammate is on it already (`PLAN-2`).
 - `CC-11` Chain: the next control lands within the last 0.5-1 s of the current one,
   with a different type.
 - `CC-12` If a cast control was interrupted or its target left sight, don't retry for
-  3 s. Offer the booking to someone else.
+  3 s. Each bot remembers only its own failures, so a teammate can step in at once.
 - `CC-13` Pick the cheapest tool that does the job. Save instant control for a
-  kill chance or an ally in danger; otherwise use control with a cast time.
+  kill chance or an ally in danger; otherwise use control with a cast time. So that a
+  teammate's cast-time control goes first, a bot with only instant control waits until the
+  CC target has been free for about 1 s. With an ally in danger it does not wait.
 
 ## 5. Interrupts
 
-- `KICK-1` Kick by value, not whenever something is being cast:
-
-| Priority | Casts |
-| --- | --- |
-| Always | Heal on a target below 50%, crowd control aimed at our healer, Mana Burn |
-| Usually | Other big heals, control on anyone, major nukes (Chaos Bolt, Lava Burst, Pyroblast) |
-| Only if nothing better is likely | Filler such as Frostbolt, Shadow Bolt, Lightning Bolt |
-
-- `KICK-2` One interrupter per cast. A second steps in only if the first fails.
-- `KICK-3` **Reaction time.** Wait 300-700 ms, random per cast. If the cast is too
-  short for that, the bot misses it, as a person would.
-- `KICK-4` Interrupts that also hit non-casters (Silence, Strangulate) are kept for
-  a kill chance, unless the cast is in the Always row.
-- `KICK-5` After locking the healer's only healing school, treat the lock as a kill
-  chance for its duration.
-- `KICK-6` Later: our casters sometimes cancel early to bait a kick.
+Not part of this plan since 28 Dec 2026. Playerbots already interrupts to some degree, so the
+`KICK` rules moved to [IDEA-INTERRUPTS.md](IDEA-INTERRUPTS.md).
 
 ## 6. Breaking control on ourselves
 
@@ -419,13 +410,19 @@ matches with unfinished classes and judge the finished ones.
 
 - `FAIR-1` Bots use only what a player could know: visible auras, casts and positions,
   and cooldowns they saw being used. No reading enemy cooldowns or stealth.
-- Reaction delays are single fixed ranges (`KICK-3`, `BREAK-5`), the same for all bots.
+- Reaction delays are fixed ranges (`BREAK-5`), the same for all bots.
 
 ## 10. Roadmap
 
-Change from the old plan: healer retreat moves from phase 2 to phase 4. It relies on
+Change from the old plan: healer retreat moves from phase 2 to phase 5. It relies on
 teammates peeling, and new control is wasted while bots still break it. Phase 2 is
 now a set of small fixes with visible effect.
+
+Phases 4 and 5 were swapped on 28 Dec 2026: coordinated control now comes before healer
+survival. It needs only phases 2 and 3, peeling can reuse its checks, and
+more control makes the `BREAK` rules easier to test. Until phase 5 only `CC-6` helps a
+healer under attack, so `CC-13` (save instant control for an ally in danger) belongs in
+phase 4b, together with the first instant control.
 
 **You decide when a phase is done**, by playing and watching 2v2 matches. "Look for" says
 what to watch; the counters in section 12 are only a sanity check. Every phase must also
@@ -461,8 +458,8 @@ working; `CC-3`, `CC-4` and the `BREAK` rules were not seen yet. Tick a box once
     kill target that gets feared stays the target.
   - `CC-4`: the team waits while anyone is below 90% health or 70% mana, and opens at the
     latest 1.5 s before the control ends. Regrouping is not done.
-  - `CC-8`: blocks immunity and quarter duration. Half duration stays allowed until kill
-    chances exist (phase 6). Traps and Hungering Cold are not checked. Arcane Torrent is
+  - `CC-8`: blocks immunity and quarter duration. Half duration is limited only for the control
+    that the module casts itself (phase 4b). Traps and Hungering Cold are not checked. Arcane Torrent is
     always allowed, since it also gives power back.
   - Damage over time that was already ticking, and Searing Totem, still break control.
   - `BREAK-2`: "would probably die" means below `AllyInDangerHealthPct` and in combat. The
@@ -471,7 +468,7 @@ working; `CC-3`, `CC-4` and the `BREAK` rules were not seen yet. Tick a box once
 - Look for: bots leave a polymorphed or sapped enemy alone, and Every Man for Himself is
   not wasted on roots
 
-### Phase 3: one kill target (team plan, step 1)
+### Phase 3: one kill target
 Code written on 28 Dec 2026, built and first run the same day: bots share a target most of the
 time. Tick a box once its rules are checked in game.
 - [ ] Kill target, CC target and the two yes/no facts; `PLAN-1`, `PLAN-3`
@@ -480,8 +477,8 @@ time. Tick a box once its rules are checked in game.
 - [ ] `BREAK-7`: remember seen medallion use; target scoring needs it
 - [ ] The 2v2 kill/control choice: `DUO-1`, `DUO-2`
 - How far the first version goes:
-  - The CC target is only named (log, `CC-5`). Bots cast nothing extra on it before phase 5.
-  - Ally in danger and kill chance are calculated and logged, but no rule acts on them yet.
+  - The CC target is only named (log, `CC-5`). Control on it came with phase 4a.
+  - Ally in danger and kill chance are calculated and logged. Only phase 4b acts on them so far.
     `BREAK-2` keeps its own health limits; its kill target now comes from the plan.
   - `TARGET-3`: "its healer is out of sight" means more than 40 yd away. "Keeps escaping" means
     out of melee reach. "No defensive left as far as seen" and pillars are not scored.
@@ -502,29 +499,74 @@ time. Tick a box once its rules are checked in game.
 - Look for: two damage dealers hit the same enemy most of the time, and each switch has
   a visible reason
 
-### Phase 4: healer survival and peeling
-- [ ] `HEAL-1` to `HEAL-6`, `PEEL-1` to `PEEL-5`, `DUO-4`. In 2v2 this needs no
-      booking, since there is only one possible helper
+### Phase 4: coordinated control
+Split into three parts on 28 Dec 2026, each played before the next. Interrupts are not in it.
+Code of 4a and 4b written together on 28 Dec 2026. First 9 matches played, more to come.
+
+**4a: look before casting, with one spell**
+- [ ] `PLAN-2` with Mage Polymorph as its only spell: `CC-5`, `CC-7`, `CC-9`, `CC-10`, `CC-12`
+- Look for: Polymorph goes on the CC target and on nobody else, and two mages never cast it
+  on the same enemy at once
+
+**4b: chains and instant control**
+- [ ] Rogue, then the rest of the Mage tools (`FOLLOW-2`)
+- [ ] `CC-6`, `CC-8` at half duration, `CC-11`, `CC-13`, `DUO-5`
+- Look for: the CC target is controlled for much of the fight, one effect after another, and
+  an enemy attacking an ally in danger gets controlled
+- How far the first version of 4a and 4b goes:
+  - Spells for the CC target: Polymorph, Dragon's Breath, Deep Freeze; Sap, Gouge, Blind.
+    Against the attacker of an ally in danger also Frost Nova, Slow, Kidney Shot (2 or more
+    points), Cheap Shot and Dismantle. Never two effects at once.
+  - Bots do not walk to the CC target. A Rogue controls it only when it is within reach
+    (Blind 15 yd, Sap and Gouge melee), and a Mage stops walking to cast Polymorph.
+  - Bots keep casting damage while they wait, so a chained Polymorph can come late by one cast.
+  - `CC-6`: only against damage dealers that are not controlled yet. The most dangerous one counts.
+  - `CC-8`: quarter duration is never used, not even against a deciding cast.
+  - `CC-10`: any damage over time on the enemy counts, no matter whose it is.
+  - `CC-12`: a resisted spell counts as a failure too. The bot waits only with that spell.
+  - `CC-13`: Gouge is not used while the Rogue has more than 2 combo points on another enemy, and
+    a stealthed Rogue uses only Sap on the CC target.
+  - `FOLLOW-1`: upstream's Polymorph, Sap, Gouge, Blind and Dragon's Breath are blocked while the
+    team has a plan. Its Frost Nova, Deep Freeze, Kidney Shot and Cheap Shot stay, since they
+    belong to the normal rotation.
+  - Other classes still control by upstream's rules, also outside the plan (`FOLLOW-2`).
+
+**Rogue opening (moved forward from phase 7)**
+Code written on 29 Dec 2026, not yet built or run.
+- [ ] First part of `OPEN-3`: Stealth when the gates open, Sprint on the way, Cheap Shot on
+      the kill target
+- Look for: Rogues arrive in stealth and open with Cheap Shot
+- How far the first version goes:
+  - It covers the first 60 s of a match, and only Rogues. No cat Druids, no Sap on the healer.
+  - The team does not wait (`OPEN-2`), and the Rogue runs straight at the kill target.
+  - Sprint waits until the Rogue is out of the Dalaran pipe or off the Ring of Valor elevator.
+  - Until the first attack, auto attacks, trinkets and spells that end stealth are blocked. If
+    Cheap Shot cannot work on the target, the normal rules take over at once.
+  - Upstream's "unstealth" is blocked for the whole match. Control that saves an ally in danger
+    (`CC-6`) may still end stealth.
+
+**4c: Priest and Warrior**
+- [ ] Priest, then Warrior, each tested before the next
+- Look for: the same with these two classes in the team
+
+### Phase 5: healer survival and peeling
+- [ ] `HEAL-1` to `HEAL-6`, `PEEL-1` to `PEEL-5`, `DUO-4`. To send one
+      helper (`PEEL-1`), look before casting as in phase 4a. 2v2 has only one possible helper
 - [ ] Class-specific tools for Priest healers and Rogue, Mage and Warrior helpers only;
       other classes get theirs in phase 8
 - Look for: a trained healer lives longer, keeps healing, and gets help from its partner
 
-### Phase 5: coordinated control (team plan, step 2)
-- [ ] Bookings; `PLAN-2`, `CC-5` to `CC-13`, `DUO-5`, `KICK-1` to `KICK-3`
-- [ ] First four classes, one at a time (`FOLLOW-2`), each tested before the next
-- Look for: the CC target is controlled for much of the fight, one effect after another
-
 ### Phase 6: kill chances
-- [ ] `KILL-1` to `KILL-7`, `KICK-4`, `KICK-5`, `DUO-3`, `DUO-6`
+- [ ] `KILL-1` to `KILL-7`, `DUO-3`, `DUO-6`
 - Look for: burst cooldowns are used on kill chances, and kills follow from them
 
 ### Phase 7: movement
-- [ ] `POS-1` to `POS-7`, `OPEN-1` to `OPEN-4`, `DUO-7`
+- [ ] `POS-1` to `POS-7`, `OPEN-1` to `OPEN-4`, `DUO-7` (Rogue part of `OPEN-3`: see phase 4)
 - Look for: healers stay in sight of allies, and no match drags on without fighting
 
 ### Phase 8: breadth
 - [ ] Remaining classes, dispel rules
-- [ ] `BREAK-4`, `BREAK-6`, `TARGET-8`; `KICK-6` if still wanted
+- [ ] `BREAK-4`, `BREAK-6`, `TARGET-8`
 - [ ] Tuning for 3v3, then 5v5
 
 ### Later: battlegrounds
@@ -563,7 +605,7 @@ The local checkout is at `43b4ac6` since 28 Dec 2026. That version needs a core 
 | 8 | * Polymorphed or feared enemies are dropped as current target, but not Sap, Blind, Gouge, Repentance or traps. The drop is skipped if the target is also the `"enemy player target"` | Bots likely break most of their own control |
 | 9 | In small groups, damage target = lowest **absolute** health among enemies in range | Favours low-health classes; can flip between similar targets |
 | 10 | No diminishing-returns check except in one Sunwell fight. The core exposes `GetDiminishing` | `CC-8` is new work, with a cheap data source |
-| 11 | Interrupt check asks "is it casting, and do I have an interrupt", not what is being cast | `KICK-1` is new work |
+| 11 | Interrupt check asks "is it casting, and do I have an interrupt", not what is being cast | Accepted for now, see [IDEA-INTERRUPTS.md](IDEA-INTERRUPTS.md) |
 | 12 | Warlock Fear requires a raid-icon target | Warlocks probably never fear in arenas |
 | 13 | Priest `"cc"` is only Shackle Undead, and Paladin `"cc"` only Turn Undead | Adding `"cc"` to those classes does nothing in PvP. They need new strategies |
 | 14 | `attack` stores the enemy in `"prioritized targets"` and attacks at once. Damage targeting then checks exclusions, the skull, and stored targets, in that order | Read both as orders. Our exclusions must leave out ordered enemies, or they would silently cancel the order (`HUMAN-4`) |
@@ -599,7 +641,7 @@ The local checkout is at `43b4ac6` since 28 Dec 2026. That version needs a core 
 ### 11.5 Tuning values
 - The numbers you will really tune go in `mod_playerbots_pvp.conf` and can be reloaded at
   runtime. All others are constants in one header.
-- In config: plan refresh time (`PERF-3`), kick delay min and max (`KICK-3`), break delay
+- In config: plan refresh time (`PERF-3`), break delay
   min and max (`BREAK-5`), target hold time and switch margin (`TARGET-4`), human target
   hold time (2.4), ally-in-danger health (2.1), kill-chance health (`KILL-1`), healer
   major-defensive health (7.3), retreat interval (`HEAL-4`), stall time (`POS-7`).
@@ -611,8 +653,8 @@ The local checkout is at `43b4ac6` since 28 Dec 2026. That version needs a core 
 Your own judgement decides (section 10). Counters help explain what you see.
 
 **Counters per match and side:** own-control breaks, control time on the CC target,
-overlapping control, control cast into immunity, medallion and racial breaks, kicks by
-priority row, kill-target switches, percent of time on a shared target, trained-healer
+overlapping control, control cast into immunity, medallion and racial breaks, kicks,
+kill-target switches, percent of time on a shared target, trained-healer
 survival time, winner, duration.
 
 There are no global hooks (`PERF-1`), so counters are **sampled** at each plan refresh and
@@ -622,13 +664,13 @@ decision log off, bots do not even get the sampling trigger.
 
 What phase 1 records, and how it differs from the list above:
 - Control counts stuns, fears, disorients and Hex, not roots or plain silences. Control
-  time is the total over all enemies; time on the CC target alone comes with phase 5.
+  time is the total over all enemies. `ccTargetControlled` (since phase 4a) is the percent of time
+  that the CC target was controlled; a side with the old rules has none and shows `n/a`.
 - Own-control break: breakable control vanished early, the target lost health, and no
   medallion or racial was used. Each one is logged as `controlbroken` with the suspects:
   damage over time, attackers, pets, cleaves, fire totems and the last spell of each bot.
   Spells of human players are not listed. Without a damage hook it cannot name the exact hit.
-- Kicks are school lockouts, split only into "on a helpful spell" and the rest. Priority
-  rows come with phase 5.
+- Kicks are school lockouts, split only into "on a helpful spell" and the rest.
 - Healer trained: an enemy player in melee range is attacking it (first half of `HEAL-1`).
 - Control cast into immunity cannot be sampled. Log it from our own control rules
   (phase 2); there is no number for the old side.
@@ -681,7 +723,7 @@ The default is used unless changed.
 **Settled**
 
 - Bots are mainly opponents but also teammates; 2v2 first; no difficulty profiles; team
-  modes are out of scope; healer retreat stays in phase 4.
+  modes are out of scope; healer retreat comes in phase 5.
 - Human orders beat the bots' plan, and bots never set raid icons. `attack` works only for
   bots you are master of.
 - Bot specs and gear are accepted as they are, with or without a medallion.

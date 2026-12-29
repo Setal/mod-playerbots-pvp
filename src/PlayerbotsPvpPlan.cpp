@@ -141,13 +141,8 @@ namespace PlayerbotsPvp
         // How long the player cannot cast.
         int32 GetControlLeft(Player const* player)
         {
-            int32 left = 0;
-            for (AuraType const type : {SPELL_AURA_MOD_STUN, SPELL_AURA_MOD_FEAR, SPELL_AURA_MOD_CONFUSE,
-                                        SPELL_AURA_MOD_PACIFY_SILENCE, SPELL_AURA_MOD_SILENCE})
-                for (AuraEffect const* effect : player->GetAuraEffectsByType(type))
-                    left = std::max(left, effect->GetBase()->GetDuration());
-
-            return left;
+            Aura const* control = FindControl(player);
+            return control ? std::max(control->GetDuration(), 0) : 0;
         }
 
         bool IsImmuneTo(Player const* enemy, Player* attacker)
@@ -754,8 +749,12 @@ namespace PlayerbotsPvp
 
         Player const* inDanger = nullptr;
         for (Fighter const& fighter : _team)
-            if (fighter.player->IsInCombat() && fighter.player->GetHealthPct() < dangerHealth)
+            if (fighter.player->IsInCombat() && fighter.player->GetHealthPct() < dangerHealth &&
+                (!inDanger || fighter.player->GetHealthPct() < inDanger->GetHealthPct()))
                 inDanger = fighter.player;
+
+        Enemy const* attacker = inDanger ? FindAttackerOf(inDanger) : nullptr;
+        _attackerOfAlly = attacker ? attacker->player->GetGUID() : ObjectGuid::Empty;
 
         if (_allyInDanger != (inDanger != nullptr))
         {
@@ -771,6 +770,39 @@ namespace PlayerbotsPvp
             PVP_DECISION(bot, "KILL-1", target ? target->player : nullptr,
                          killChance ? "kill chance" : "no kill chance any more");
         }
+    }
+
+    // CC-6: the most dangerous one that is free to go on.
+    TeamPlan::Enemy const* TeamPlan::FindAttackerOf(Player const* ally) const
+    {
+        Enemy const* worst = nullptr;
+        float worstDanger = 0.0f;
+        for (Enemy const& enemy : _enemies)
+        {
+            if (enemy.isHealer || !enemy.memory->detected || enemy.controlLeftMs > 0 ||
+                (enemy.player->GetVictim() != ally && enemy.player->GetTarget() != ally->GetGUID()))
+                continue;
+
+            float const danger = ScoreDanger(enemy);
+            if (worst && danger <= worstDanger)
+                continue;
+
+            worst = &enemy;
+            worstDanger = danger;
+        }
+
+        return worst;
+    }
+
+    bool TeamPlan::IsBeingAttacked(ObjectGuid enemy) const
+    {
+        // Bots that hit something else for a moment (TARGET-6) stop by themselves.
+        return enemy == _killTarget || std::any_of(_members.begin(), _members.end(),
+                                                   [enemy](Member const& member)
+                                                   {
+                                                       return member.orders.Has(enemy) ||
+                                                              (member.target == enemy && member.substitute != enemy);
+                                                   });
     }
 
     bool TeamPlan::IsKillChance(Enemy const& target, uint32 now) const

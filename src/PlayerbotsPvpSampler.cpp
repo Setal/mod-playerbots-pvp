@@ -169,7 +169,8 @@ namespace PlayerbotsPvp
         uint32 Percent(uint32 part, uint32 whole) { return whole ? uint32(uint64(part) * 100 / whole) : 0; }
     }
 
-    void MatchSampler::Sample(Battleground* bg, uint32 now, uint32 startTime)
+    void MatchSampler::Sample(Battleground* bg, uint32 now, uint32 startTime,
+                              std::array<ObjectGuid, PVP_TEAMS_COUNT> const& ccTargets)
     {
         uint32 elapsed = 0;
         if (_sampleCount)
@@ -209,6 +210,14 @@ namespace PlayerbotsPvp
             }
 
             SampleControl(player, state, elapsed);
+            TeamId const enemySide = Opponent(state.side);
+            if (ccTargets[enemySide] == state.guid)
+            {
+                _counters[enemySide].ccTargetMs += elapsed;
+                if (state.controlled)
+                    _counters[enemySide].ccTargetControlMs += elapsed;
+            }
+
             if (state.isHealer)
                 SampleTraining(players, i, elapsed);
             else
@@ -433,11 +442,15 @@ namespace PlayerbotsPvp
                 ? Acore::StringFormat("{}%", Percent(counters.sharedTargetMs, counters.sharedTargetPossibleMs))
                 : "n/a";
 
+        std::string const ccTarget =
+            counters.ccTargetMs ? Acore::StringFormat("{}%", Percent(counters.ccTargetControlMs, counters.ccTargetMs))
+                                : "n/a";
+
         return Acore::StringFormat(
-            "team={} ownControlBroken={} control={:.1f}s overlap={:.1f}s breaksUsed={} breaksUsedFree={} kicks={} "
-            "kicksOnHelpful={} targetSwitches={} sharedTarget={}{}",
+            "team={} ownControlBroken={} control={:.1f}s overlap={:.1f}s ccTargetControlled={} breaksUsed={} "
+            "breaksUsedFree={} kicks={} kicksOnHelpful={} targetSwitches={} sharedTarget={}{}",
             lineUp, counters.ownControlBroken, counters.controlMs / 1000.0f, counters.overlapMs / 1000.0f,
-            counters.breaksUsed, counters.breaksUsedFree, counters.kicks, counters.kicksOnHelpful,
+            ccTarget, counters.breaksUsed, counters.breaksUsedFree, counters.kicks, counters.kicksOnHelpful,
             counters.targetSwitches, shared, healers);
     }
 }

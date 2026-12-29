@@ -50,10 +50,16 @@ namespace PlayerbotsPvp
         _startTime = now;
     }
 
+    uint32 Match::GetAge(uint32 now) const
+    {
+        return _started ? getMSTimeDiff(_startTime, now) : 0;
+    }
+
     void Match::Sample(Battleground* bg, uint32 now)
     {
         if (_started && bg->GetStatus() == STATUS_IN_PROGRESS)
-            _sampler.Sample(bg, now, _startTime);
+            _sampler.Sample(bg, now, _startTime,
+                            {_plans[TEAM_ALLIANCE].GetCcTarget(), _plans[TEAM_HORDE].GetCcTarget()});
     }
 
     EnemyList const& Match::GetEnemies(Player* bot)

@@ -29,6 +29,10 @@ namespace PlayerbotsPvp
         ObjectGuid GetKillTarget() const { return _killTarget; }
         // The enemy to keep out of the fight. Never the kill target.
         ObjectGuid GetCcTarget() const { return _ccTarget; }
+        // An enemy that attacks an ally in danger and is not controlled (CC-6). Can be the kill target.
+        ObjectGuid GetAttackerOfAlly() const { return _attackerOfAlly; }
+        // The team, or a human in it, wants this enemy hit, so control that breaks on damage is no use.
+        bool IsBeingAttacked(ObjectGuid enemy) const;
 
         // Plain facts without memory (PLAN-1).
         bool IsAllyInDanger() const { return _allyInDanger; }
@@ -107,6 +111,7 @@ namespace PlayerbotsPvp
 
         float ScoreTarget(Enemy const& enemy, uint32 now) const;
         float ScoreDanger(Enemy const& enemy) const;
+        Enemy const* FindAttackerOf(Player const* ally) const;
         bool IsKillChance(Enemy const& target, uint32 now) const;
         bool IsImmuneToTeam(Player const* enemy) const;
         bool IsBreakUsed(EnemyMemory const& memory, uint32 now) const;
@@ -129,6 +134,7 @@ namespace PlayerbotsPvp
         uint32 _killTargetTime = 0;
         bool _killTargetOrdered = false;
         ObjectGuid _ccTarget;
+        ObjectGuid _attackerOfAlly;
         bool _allyInDanger = false;
         bool _killChance = false;
 

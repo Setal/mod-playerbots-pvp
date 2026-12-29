@@ -83,7 +83,13 @@ namespace PlayerbotsPvp
     HumanOrders GetHumanOrders(PlayerbotAI* botAI);
 
     // True if any damage ends this control.
-    bool BreaksOnDamage(Aura const* aura);
+    bool BreaksOnDamage(SpellInfo const* spellInfo);
+
+    // True if the spell keeps its target from doing anything: not for silences, roots, slows and disarms.
+    bool TakesOutOfFight(SpellInfo const* spellInfo);
+
+    // The control that keeps the player out of the fight for longest, or nullptr. For casters also a silence.
+    Aura const* FindControl(Player const* player);
 
     // True if a human told this bot to attack that enemy: by the raid icon it follows, or by "attack" (HUMAN-4).
     bool IsOrderedTarget(PlayerbotAI* botAI, ObjectGuid guid);

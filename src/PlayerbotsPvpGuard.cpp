@@ -10,7 +10,9 @@
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "Playerbots.h"
+#include "PlayerbotsPvpCast.h"
 #include "PlayerbotsPvpLog.h"
+#include "PlayerbotsPvpOpening.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Timer.h"
@@ -77,10 +79,13 @@ namespace PlayerbotsPvp
         if (!match)
             return 1.0f;
 
+        if (bot->getClass() == CLASS_ROGUE && bot->HasStealthAura() && IsStealthLost(action, *match))
+            return 0.0f;
+
         EnemyList const& enemies = match->GetEnemies(bot);
 
         if (CastSpellAction* spellAction = dynamic_cast<CastSpellAction*>(action))
-            return IsSpellBlocked(spellAction, enemies) ? 0.0f : 1.0f;
+            return IsSpellBlocked(spellAction, enemies, match->GetPlan(bot)) ? 0.0f : 1.0f;
 
         if (AttackAction* attackAction = dynamic_cast<AttackAction*>(action))
             return IsAttackBlocked(attackAction, enemies, match->GetPlan(bot).GetTargetFor(bot->GetGUID())) ? 0.0f
@@ -90,6 +95,38 @@ namespace PlayerbotsPvp
             return IsDropBlocked(dropAction, enemies, match->GetPlan(bot).GetTargetFor(bot->GetGUID())) ? 0.0f : 1.0f;
 
         return 1.0f;
+    }
+
+    // OPEN-3
+    bool PvpGuardMultiplier::IsStealthLost(Action* action, Match& match)
+    {
+        std::string const name = action->getName();
+        // Upstream drops stealth at random while the bot has no enemy.
+        if (name == "unstealth")
+        {
+            LogBlock("OPEN-3", nullptr, name);
+            return true;
+        }
+
+        CastSpellAction* spellAction = dynamic_cast<CastSpellAction*>(action);
+        if (!spellAction && name != "melee" && name != "use trinket")
+            return false;
+
+        if (spellAction)
+        {
+            SpellInfo const* spellInfo =
+                sSpellMgr->GetSpellInfo(AI_VALUE2(uint32, "spell id", spellAction->getSpell()));
+            // Garrote and Ambush are good openings too.
+            if (!spellInfo || spellInfo->HasAttribute(SPELL_ATTR1_ALLOW_WHILE_STEALTHED) ||
+                spellInfo->HasAttribute(SPELL_ATTR0_ONLY_STEALTHED))
+                return false;
+        }
+
+        if (!IsSneaking(botAI, match))
+            return false;
+
+        LogBlock("OPEN-3", nullptr, name);
+        return true;
     }
 
     bool PvpGuardMultiplier::IsAttackBlocked(AttackAction* action, EnemyList const& enemies, ObjectGuid planned)
@@ -146,7 +183,7 @@ namespace PlayerbotsPvp
         return true;
     }
 
-    bool PvpGuardMultiplier::IsSpellBlocked(CastSpellAction* action, EnemyList const& enemies)
+    bool PvpGuardMultiplier::IsSpellBlocked(CastSpellAction* action, EnemyList const& enemies, TeamPlan const& plan)
     {
         std::string const spell = action->getSpell();
 
@@ -158,6 +195,15 @@ namespace PlayerbotsPvp
         if (spellInfo && GetDiminishingReturnsGroupForSpell(spellInfo, false) != DIMINISHING_NONE)
         {
             Unit* target = action->GetTarget();
+            // FOLLOW-1: "pvp cast control" decides about control that breaks on damage. Stuns and roots are also
+            // part of the normal rotation.
+            if (HasControlRules(bot) && (!plan.GetKillTarget().IsEmpty() || !plan.GetCcTarget().IsEmpty()) &&
+                TakesOutOfFight(spellInfo) && BreaksOnDamage(spellInfo))
+            {
+                LogBlock("FOLLOW-1", target, spell);
+                return true;
+            }
+
             if (IsControlWasted(spellInfo, bot, target, enemies))
             {
                 LogBlock("CC-8", target, spell);

@@ -4,7 +4,8 @@ An [AzerothCore](https://www.azerothcore.org) module that improves how
 [playerbots](https://github.com/mod-playerbots/mod-playerbots) behave in arenas
 and battlegrounds, without changing the mod-playerbots code.
 
-Status: phase 3 (one kill target per team), not yet tested in game; see
+Status: phases 1 to 3 run in game. Phases 4a and 4b (coordinated crowd control of Mages
+and Rogues) are being tested. The Rogue opening from stealth is written but not yet run; see
 [docs/PLAN-DESIGN.md](docs/PLAN-DESIGN.md).
 
 ## How it works

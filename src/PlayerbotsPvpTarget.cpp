@@ -80,7 +80,7 @@ namespace PlayerbotsPvp
             if (AI_VALUE(Unit*, "current target") != target)
                 return Attack(target);
 
-            return wasWalking && StopWalking();
+            return wasWalking && StopWalking(botAI);
         }
 
         // HUMAN-7: "stay" beats this. Healers and bots in the middle of a cast do not move either.
@@ -103,8 +103,10 @@ namespace PlayerbotsPvp
         return true;
     }
 
-    bool PvpAttackPlannedTargetAction::StopWalking()
+    bool StopWalking(PlayerbotAI* botAI)
     {
+        Player* bot = botAI->GetBot();
+        AiObjectContext* context = botAI->GetAiObjectContext();
         // The walk can lead right up to where the target was. Casters cannot cast most spells before it ends.
         LastMovement& lastMovement = AI_VALUE(LastMovement&, "last movement");
         if (!bot->isMoving() || lastMovement.priority >= MovementPriority::MOVEMENT_COMBAT ||
@@ -115,6 +117,11 @@ namespace PlayerbotsPvp
         bot->GetMotionMaster()->Clear(false);
         bot->StopMoving();
         return true;
+    }
+
+    bool IsInPipe(Player const* bot)
+    {
+        return bot->GetMapId() == MAP_DALARAN_ARENA && bot->GetPositionZ() >= PIPE_MIN_Z;
     }
 
     bool PvpStuckInPipeTrigger::IsActive()

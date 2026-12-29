@@ -12,6 +12,12 @@
 
 namespace PlayerbotsPvp
 {
+    // Ends the walk of a bot that wants to cast. Returns false if the bot does not move, or has to.
+    bool StopWalking(PlayerbotAI* botAI);
+
+    // True if the bot is still up in a starting pipe of the Dalaran arena.
+    bool IsInPipe(Player const* bot);
+
     // The bot does not attack what the team plan says, cannot see it, or should stop walking now that it does.
     class PvpWrongTargetTrigger : public Trigger
     {
@@ -34,8 +40,6 @@ namespace PlayerbotsPvp
         bool Execute(Event event) override;
 
     private:
-        bool StopWalking();
-
         MatchRef _matchRef;
         uint32 _lastMoveTime = 0;
         bool _hasMoved = false;

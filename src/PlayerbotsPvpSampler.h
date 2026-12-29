@@ -24,7 +24,9 @@ namespace PlayerbotsPvp
     {
     public:
         // Does nothing when the last sample is younger than SAMPLE_INTERVAL_MS.
-        void Sample(Battleground* bg, uint32 now, uint32 startTime);
+        // ccTargets: whom each side wants to keep out of the fight. Empty for a side without a plan.
+        void Sample(Battleground* bg, uint32 now, uint32 startTime,
+                    std::array<ObjectGuid, PVP_TEAMS_COUNT> const& ccTargets);
 
         std::string FormatSide(TeamId side, uint32 durationMs) const;
         uint32 GetSampleCount() const { return _sampleCount; }
@@ -64,6 +66,8 @@ namespace PlayerbotsPvp
             uint32 ownControlBroken = 0;  // control of this side on an enemy, ended early by damage
             uint32 controlMs = 0;         // time an enemy spent controlled
             uint32 overlapMs = 0;         // time an enemy spent under two or more controls
+            uint32 ccTargetMs = 0;        // time this side had a living CC target
+            uint32 ccTargetControlMs = 0; // the part of it that the CC target spent controlled
             uint32 breaksUsed = 0;        // medallion, Every Man for Himself, Will of the Forsaken
             uint32 breaksUsedFree = 0;    // the same, while not stunned, feared or disoriented
             uint32 kicks = 0;

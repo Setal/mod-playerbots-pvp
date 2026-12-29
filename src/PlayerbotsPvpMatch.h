@@ -33,6 +33,10 @@ namespace PlayerbotsPvp
         bool UsesNewRules(TeamId side) const { return _newRules[side]; }
 
         void Start(uint32 now);
+
+        // Milliseconds since the gates opened, 0 before that.
+        uint32 GetAge(uint32 now) const;
+
         void Sample(Battleground* bg, uint32 now);
 
         // The enemies of this bot's side. Looks at the control on all players again if the last look is too old.

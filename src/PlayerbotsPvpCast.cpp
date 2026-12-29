@@ -1,0 +1,443 @@
+/*
+ * This file is part of the mod-playerbots-pvp module for AzerothCore. Released under GNU GPL v2 license,
+ * redistribute/modify under version 2 of the License, or (at your option) any later version.
+ */
+
+#include "PlayerbotsPvpCast.h"
+#include "Battleground.h"
+#include "ObjectAccessor.h"
+#include "Player.h"
+#include "Playerbots.h"
+#include "PlayerbotsPvpLog.h"
+#include "PlayerbotsPvpTarget.h"
+#include "ServerFacade.h"
+#include "Spell.h"
+#include "SpellAuraEffects.h"
+#include "SpellAuras.h"
+#include "SpellHistory.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
+#include "StringFormat.h"
+#include "Timer.h"
+#include <algorithm>
+#include <array>
+#include <span>
+
+namespace PlayerbotsPvp
+{
+    namespace
+    {
+        // CC-11: the next control may land this long before the current one ends.
+        constexpr int32 CHAIN_MS = 750;
+        // CC-12
+        constexpr uint32 RETRY_MS = 3000;
+        // CC-13: how long a bot with only instant control leaves the CC target to its teammates.
+        constexpr uint32 INSTANT_WAIT_MS = 1000;
+        constexpr uint32 LOG_REPEAT_MS = 3000;
+
+        // Players move while the bot decides.
+        constexpr float AREA_MARGIN = 3.0f;
+        // Gouge and Cheap Shot throw away the combo points on another enemy.
+        constexpr uint8 MAX_LOST_COMBO_POINTS = 2;
+        constexpr uint8 MIN_KIDNEY_SHOT_POINTS = 2;
+
+        // Cheapest first (CC-13).
+        constexpr std::array<char const*, 3> MAGE_CC_TARGET = {"polymorph", "dragon's breath", "deep freeze"};
+        constexpr std::array<char const*, 5> MAGE_ATTACKER = {"deep freeze", "dragon's breath", "polymorph",
+                                                              "frost nova", "slow"};
+        constexpr std::array<char const*, 3> ROGUE_CC_TARGET = {"sap", "gouge", "blind"};
+        constexpr std::array<char const*, 5> ROGUE_ATTACKER = {"gouge", "kidney shot", "cheap shot", "blind",
+                                                               "dismantle"};
+
+        constexpr std::array<uint32, 2> MAGIC_SHIELDS = {
+            31224,  // Cloak of Shadows
+            48707,  // Anti-Magic Shell
+        };
+
+        std::span<char const* const> GetSpells(Player const* bot, bool savesAlly)
+        {
+            if (bot->getClass() == CLASS_MAGE)
+                return savesAlly ? std::span<char const* const>(MAGE_ATTACKER) : MAGE_CC_TARGET;
+
+            return savesAlly ? std::span<char const* const>(ROGUE_ATTACKER) : ROGUE_CC_TARGET;
+        }
+
+        // Rogues have only instant control.
+        bool HasControlWithCastTime(Player const* bot) { return bot->getClass() == CLASS_MAGE; }
+
+        // 0 for a spell with a single target
+        float GetAreaRadius(SpellInfo const* spellInfo, Player* bot)
+        {
+            float radius = 0.0f;
+            for (SpellEffectInfo const& effect : spellInfo->Effects)
+                if (effect.IsEffect() && effect.IsTargetingArea())
+                    radius = std::max(radius, effect.CalcRadius(bot));
+
+            return radius;
+        }
+
+        // Any damage over time that is still running when the control lands ends it.
+        bool HasDotAt(Player const* target, uint32 landsInMs)
+        {
+            for (AuraType const type :
+                 {SPELL_AURA_PERIODIC_DAMAGE, SPELL_AURA_PERIODIC_DAMAGE_PERCENT, SPELL_AURA_PERIODIC_LEECH})
+                for (AuraEffect const* effect : target->GetAuraEffectsByType(type))
+                    if (effect->GetBase()->IsPermanent() || effect->GetBase()->GetDuration() > int32(landsInMs))
+                        return true;
+
+            return false;
+        }
+
+        bool ReflectsOrResists(Player const* target, SpellInfo const* spellInfo)
+        {
+            if (spellInfo->DmgClass != SPELL_DAMAGE_CLASS_MAGIC)
+                return false;
+
+            // Spell Reflection, Grounding Totem
+            return target->HasAuraType(SPELL_AURA_REFLECT_SPELLS) ||
+                   target->HasAuraType(SPELL_AURA_REFLECT_SPELLS_SCHOOL) ||
+                   target->HasAuraType(SPELL_AURA_SPELL_MAGNET) ||
+                   std::any_of(MAGIC_SHIELDS.begin(), MAGIC_SHIELDS.end(),
+                               [target](uint32 id) { return target->HasAura(id); });
+        }
+
+        DiminishingLevels GetLevel(Player* target, DiminishingGroup group)
+        {
+            return GetDiminishingReturnsGroupType(group) == DRTYPE_NONE ? DIMINISHING_LEVEL_1
+                                                                        : target->GetDiminishing(group);
+        }
+    }
+
+    bool HasControlRules(Player const* bot)
+    {
+        return bot->getClass() == CLASS_MAGE || bot->getClass() == CLASS_ROGUE;
+    }
+
+    bool PvpCastControlTrigger::IsActive()
+    {
+        if (!HasControlRules(bot))
+            return false;
+
+        Match* match = _matchRef.GetWithNewRules(bot);
+        if (!match)
+            return false;
+
+        TeamPlan const& plan = match->GetPlan(bot);
+        return !plan.GetCcTarget().IsEmpty() || !plan.GetAttackerOfAlly().IsEmpty();
+    }
+
+    bool PvpCastControlAction::Execute(Event /*event*/)
+    {
+        Match* match = _matchRef.GetWithNewRules(bot);
+        if (!match || bot->IsNonMeleeSpellCast(false))
+            return false;
+
+        uint32 const now = getMSTime();
+        CheckLastCast(now);
+
+        TeamPlan const& plan = match->GetPlan(bot);
+        ObjectGuid const ccTargetGuid = plan.GetCcTarget();
+        ObjectGuid const attackerGuid = plan.GetAttackerOfAlly();
+
+        Player* ccTarget = ccTargetGuid.IsEmpty() ? nullptr : ObjectAccessor::GetPlayer(*bot, ccTargetGuid);
+        uint32 const freeMs = GetFreeTime(ccTarget, now);
+
+        Situation situation;
+        situation.enemies = &match->GetEnemies(bot);
+        situation.killTarget = plan.GetKillTarget();
+        situation.killChance = plan.HasKillChance();
+
+        // CC-6: before anything else, but there may be nothing the bot can do.
+        if (!attackerGuid.IsEmpty())
+        {
+            situation.target = ObjectAccessor::GetPlayer(*bot, attackerGuid);
+            situation.savesAlly = true;
+            situation.mayBreak = !plan.IsBeingAttacked(attackerGuid);
+            if (TryControl(situation))
+                return true;
+        }
+
+        if (!ccTarget)
+            return false;
+
+        situation.target = ccTarget;
+        situation.savesAlly = false;
+        situation.mayBreak = !plan.IsBeingAttacked(ccTargetGuid);
+        situation.freeMs = freeMs;
+        return TryControl(situation);
+    }
+
+    bool PvpCastControlAction::TryControl(Situation& situation)
+    {
+        Player* target = situation.target;
+        if (!target || !IsFighting(target, bot->GetBattleground()) || !bot->CanSeeOrDetect(target))
+            return false;
+
+        situation.control = FindControl(target);
+        // Too early for any control, whatever its cast time
+        if (situation.control && situation.control->IsPermanent())
+            return false;
+
+        if (!LookAtTeam(situation))
+        {
+            LogWait(target, getMSTime());
+            return false;
+        }
+
+        // DUO-5: another type at full duration is better than the same type at half (CC-8).
+        std::span<char const* const> const spells = GetSpells(bot, situation.savesAlly);
+        for (bool const halfDuration : {false, true})
+        {
+            if (halfDuration && !situation.savesAlly && !situation.killChance)
+                break;
+
+            for (char const* spell : spells)
+                if (TryCast(spell, situation, halfDuration))
+                    return true;
+        }
+
+        return false;
+    }
+
+    bool PvpCastControlAction::TryCast(char const* spell, Situation const& situation, bool halfDuration)
+    {
+        uint32 const spellId = AI_VALUE2(uint32, "spell id", spell);
+        SpellInfo const* spellInfo = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
+        if (!spellInfo || !bot->HasSpell(spellId) || bot->GetSpellHistory()->HasCooldown(spellId) ||
+            bot->GetSpellHistory()->HasGlobalCooldown(spellInfo))
+            return false;
+
+        uint32 const now = getMSTime();
+        // CC-12
+        if (_failedSpell == spellId && getMSTimeDiff(_failedTime, now) < RETRY_MS)
+            return false;
+
+        Player* target = situation.target;
+        DiminishingLevels const level = GetLevel(target, GetDiminishingReturnsGroupForSpell(spellInfo, false));
+        if (level != (halfDuration ? DIMINISHING_LEVEL_2 : DIMINISHING_LEVEL_1))
+            return false;
+
+        uint32 const castMs = spellInfo->CalcCastTime(bot);
+        if (!IsUsefulOn(spellInfo, situation, castMs) || !CanReach(spellInfo, situation) ||
+            ReflectsOrResists(target, spellInfo) || target->IsImmunedToSpell(spellInfo))
+            return false;
+
+        // Without this the bot would turn to the enemy again and again while it waits for energy.
+        if (int32(bot->GetPower(Powers(spellInfo->PowerType))) <
+            spellInfo->CalcPowerCost(bot, spellInfo->GetSchoolMask()))
+            return false;
+
+        if (!bot->IsWithinLOSInMap(target))
+            return false;
+
+        // The spell follows on the next think.
+        if (castMs && bot->isMoving())
+            return StopWalking(botAI);
+
+        if (!botAI->CanCastSpell(spellId, target))
+            return false;
+
+        // Dragon's Breath
+        if (GetAreaRadius(spellInfo, bot) > 0.0f)
+            ServerFacade::instance().SetFacingTo(bot, target);
+
+        std::string const reason = Acore::StringFormat(
+            "cast {}, {} duration, {}{}", spell, halfDuration ? "half" : "full",
+            situation.savesAlly ? "attacks an ally in danger" : "CC target",
+            situation.control ? Acore::StringFormat(", after {} with {} ms left",
+                                                    situation.control->GetSpellInfo()->SpellName[LOCALE_enUS],
+                                                    situation.control->GetDuration())
+                              : "");
+        // The cast can change the auras of the target, so "control" must not be used after it.
+        bool const isChain = situation.control != nullptr;
+        if (!botAI->CastSpell(spellId, target))
+            return false;
+
+        PVP_DECISION(bot, situation.savesAlly ? "CC-6" : (isChain ? "CC-11" : "CC-10"), target, reason);
+
+        _castSpell = spellId;
+        _castStart = now;
+        _castMs = castMs;
+        _castTarget = target->GetGUID();
+        return true;
+    }
+
+    bool PvpCastControlAction::IsUsefulOn(SpellInfo const* spellInfo, Situation const& situation, uint32 castMs) const
+    {
+        Player const* target = situation.target;
+        DiminishingGroup const group = GetDiminishingReturnsGroupForSpell(spellInfo, false);
+
+        // CC-9 and CC-11: what counts is the moment the spell lands.
+        if (situation.control)
+        {
+            int32 const leftWhenLanded = situation.control->GetDuration() - int32(castMs);
+            if (leftWhenLanded > CHAIN_MS)
+                return false;
+
+            if (leftWhenLanded > 0 &&
+                GetDiminishingReturnsGroupForSpell(situation.control->GetSpellInfo(), false) == group)
+                return false;
+        }
+
+        if (BreaksOnDamage(spellInfo) && (!situation.mayBreak || HasDotAt(target, castMs)))
+            return false;
+
+        if (!TakesOutOfFight(spellInfo))
+        {
+            // Roots, slows and disarms: only against somebody who fights in melee, and never two of a kind.
+            if (!situation.savesAlly || situation.control || !PlayerbotAI::IsMelee(situation.target, true))
+                return false;
+
+            if (group == DIMINISHING_DISARM)
+                return target->getClass() != CLASS_DRUID && !target->HasAuraType(SPELL_AURA_MOD_DISARM);
+
+            return !target->HasAuraType(SPELL_AURA_MOD_ROOT) &&
+                   (group == DIMINISHING_CONTROLLED_ROOT || !target->HasAuraWithMechanic(1ULL << MECHANIC_SNARE));
+        }
+
+        if (group == DIMINISHING_CONTROLLED_STUN && spellInfo->NeedsComboPoints() &&
+            bot->GetComboPoints(target) < MIN_KIDNEY_SHOT_POINTS)
+            return false;
+
+        if (spellInfo->HasEffect(SPELL_EFFECT_ADD_COMBO_POINTS) && bot->GetComboTargetGUID() != target->GetGUID() &&
+            bot->GetComboPoints() > MAX_LOST_COMBO_POINTS)
+            return false;
+
+        if (situation.savesAlly)
+            return true;
+
+        // Do not give up stealth for the CC target. The opening on the kill target is worth more. Sap keeps it.
+        if (bot->HasStealthAura() && !spellInfo->HasAttribute(SPELL_ATTR1_ALLOW_WHILE_STEALTHED))
+            return false;
+
+        // CC-13: instant control is for a kill chance, or for bots that have nothing else.
+        return castMs || situation.killChance ||
+               (!HasControlWithCastTime(bot) && !situation.control && situation.freeMs >= INSTANT_WAIT_MS);
+    }
+
+    bool PvpCastControlAction::CanReach(SpellInfo const* spellInfo, Situation const& situation) const
+    {
+        Player const* target = situation.target;
+        float const radius = GetAreaRadius(spellInfo, bot);
+        if (radius <= 0.0f)
+        {
+            // Gouge
+            if (spellInfo->HasAttribute(SPELL_ATTR0_CU_REQ_TARGET_FACING_CASTER) &&
+                !target->HasInArc(static_cast<float>(M_PI), bot))
+                return false;
+
+            float const range = spellInfo->GetMaxRange(false, bot);
+            if (range <= NOMINAL_MELEE_RANGE)
+                return bot->IsWithinMeleeRange(target);
+
+            return bot->IsWithinCombatRange(target, range);
+        }
+
+        if (bot->GetExactDist(target) > radius)
+            return false;
+
+        // Whom else would it hit?
+        for (EnemyState const& state : situation.enemies->enemies)
+        {
+            if (state.guid == target->GetGUID())
+                continue;
+
+            // It would break the control on this one, or force the team to stop attacking the kill target.
+            bool const isProblem = state.kind == ControlKind::Breakable ||
+                                   (state.guid == situation.killTarget && BreaksOnDamage(spellInfo));
+            Player const* enemy = isProblem ? ObjectAccessor::GetPlayer(*bot, state.guid) : nullptr;
+            if (enemy && bot->GetExactDist(enemy) <= radius + AREA_MARGIN)
+                return false;
+        }
+
+        return true;
+    }
+
+    // PLAN-2. All bots of a match think one after another, and a cast is visible as soon as it starts. So of two
+    // bots with the same idea the second one always sees the first.
+    bool PvpCastControlAction::LookAtTeam(Situation& situation) const
+    {
+        Battleground* bg = bot->GetBattleground();
+        if (!bg)
+            return false;
+
+        ObjectGuid const targetGuid = situation.target->GetGUID();
+        for (auto const& [guid, player] : bg->GetPlayers())
+        {
+            if (player == bot || !IsFighting(player, bg) || player->GetBgTeamId() != bot->GetBgTeamId())
+                continue;
+
+            // HUMAN-9: respect what a human does. Bots stop attacking by themselves.
+            bool const isHuman = IsRealPlayer(player);
+            if (isHuman && player->GetVictim() == situation.target)
+                situation.mayBreak = false;
+
+            for (CurrentSpellTypes const type : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL})
+            {
+                Spell const* spell = player->GetCurrentSpell(type);
+                if (!spell || spell->getState() == SPELL_STATE_FINISHED ||
+                    spell->m_targets.GetUnitTargetGUID() != targetGuid)
+                    continue;
+
+                if (TakesOutOfFight(spell->GetSpellInfo()))
+                    return false;
+
+                if (isHuman && !spell->GetSpellInfo()->IsPositive())
+                    situation.mayBreak = false;
+            }
+        }
+
+        return true;
+    }
+
+    uint32 PvpCastControlAction::GetFreeTime(Player const* ccTarget, uint32 now)
+    {
+        if (!ccTarget || FindControl(ccTarget))
+        {
+            _freeTarget.Clear();
+            return 0;
+        }
+
+        if (_freeTarget != ccTarget->GetGUID())
+        {
+            _freeTarget = ccTarget->GetGUID();
+            _freeSince = now;
+        }
+
+        return getMSTimeDiff(_freeSince, now);
+    }
+
+    // CC-12: interrupted, target out of sight, resisted or dispelled at once. In all cases it is no use to go on.
+    void PvpCastControlAction::CheckLastCast(uint32 now)
+    {
+        if (!_castSpell)
+            return;
+
+        uint32 const spellId = _castSpell;
+        _castSpell = 0;
+
+        // Too long ago to tell
+        if (getMSTimeDiff(_castStart, now) > _castMs + RETRY_MS)
+            return;
+
+        Player const* target = ObjectAccessor::GetPlayer(*bot, _castTarget);
+        if (!target || !target->IsAlive() || target->HasAura(spellId, bot->GetGUID()))
+            return;
+
+        _failedSpell = spellId;
+        _failedTime = now;
+        PVP_DECISION(bot, "CC-12", target,
+                     Acore::StringFormat("{} did not work, no new try for {} s",
+                                         sSpellMgr->AssertSpellInfo(spellId)->SpellName[LOCALE_enUS],
+                                         RETRY_MS / IN_MILLISECONDS));
+    }
+
+    void PvpCastControlAction::LogWait(Player const* target, uint32 now)
+    {
+        if (_lastWaitLog && getMSTimeDiff(_lastWaitLog, now) < LOG_REPEAT_MS)
+            return;
+
+        _lastWaitLog = now;
+        PVP_DECISION(bot, "PLAN-2", target, "wait, a teammate is casting control on it");
+    }
+}

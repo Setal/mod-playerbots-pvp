@@ -50,7 +50,8 @@ namespace PlayerbotsPvp
                 for (AuraEffect const* effect : unit->GetAuraEffectsByType(type))
                 {
                     Aura const* aura = effect->GetBase();
-                    if (BreaksOnDamage(aura) && (!longest || aura->GetDuration() > longest->GetDuration()))
+                    if (BreaksOnDamage(aura->GetSpellInfo()) &&
+                        (!longest || aura->GetDuration() > longest->GetDuration()))
                         longest = aura;
                 }
             }
@@ -190,14 +191,42 @@ namespace PlayerbotsPvp
                !player->HasSpiritOfRedemptionAura();
     }
 
-    bool BreaksOnDamage(Aura const* aura)
+    bool BreaksOnDamage(SpellInfo const* spellInfo)
     {
-        SpellInfo const* spellInfo = aura->GetSpellInfo();
         if (spellInfo->AuraInterruptFlags & (AURA_INTERRUPT_FLAG_TAKE_DAMAGE | AURA_INTERRUPT_FLAG_DIRECT_DAMAGE))
             return true;
 
         // Hex, and spells like Hungering Cold and Dragon's Breath whose single charge is used up by a hit.
         return spellInfo->Mechanic == MECHANIC_POLYMORPH || (spellInfo->ProcFlags && spellInfo->ProcCharges == 1);
+    }
+
+    bool TakesOutOfFight(SpellInfo const* spellInfo)
+    {
+        return spellInfo->HasAura(SPELL_AURA_MOD_STUN) || spellInfo->HasAura(SPELL_AURA_MOD_FEAR) ||
+               spellInfo->HasAura(SPELL_AURA_MOD_CONFUSE) || spellInfo->HasAura(SPELL_AURA_MOD_PACIFY_SILENCE);
+    }
+
+    Aura const* FindControl(Player const* player)
+    {
+        Aura const* longest = nullptr;
+        for (AuraType const type : {SPELL_AURA_MOD_STUN, SPELL_AURA_MOD_FEAR, SPELL_AURA_MOD_CONFUSE,
+                                    SPELL_AURA_MOD_PACIFY_SILENCE, SPELL_AURA_MOD_SILENCE})
+        {
+            if (type == SPELL_AURA_MOD_SILENCE && player->getPowerType() != POWER_MANA)
+                continue;
+
+            for (AuraEffect const* effect : player->GetAuraEffectsByType(type))
+            {
+                Aura const* aura = effect->GetBase();
+                if (aura->IsPermanent())
+                    return aura;
+
+                if (!longest || aura->GetDuration() > longest->GetDuration())
+                    longest = aura;
+            }
+        }
+
+        return longest;
     }
 
     HumanOrders GetHumanOrders(PlayerbotAI* botAI)
