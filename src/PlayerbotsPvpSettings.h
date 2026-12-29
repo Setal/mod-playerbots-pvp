@@ -33,18 +33,13 @@ namespace PlayerbotsPvp
 
         // Tuning. The rule IDs refer to docs/PLAN-DESIGN.md.
         uint32 planRefreshMs = 500;             // PERF-3
-        uint32 kickDelayMinMs = 300;            // KICK-3
-        uint32 kickDelayMaxMs = 700;            // KICK-3
-        uint32 breakDelayMinMs = 300;           // BREAK-5
-        uint32 breakDelayMaxMs = 800;           // BREAK-5
+        uint32 breakDelayMinMs = 300;           // BREAK-5, BREAK-8
+        uint32 breakDelayMaxMs = 800;           // BREAK-5, BREAK-8
         uint32 targetHoldMs = 4000;             // TARGET-4
         float targetSwitchMarginPct = 25.0f;    // TARGET-4
         uint32 humanTargetHoldMs = 1500;        // section 2.4
         float allyInDangerHealthPct = 35.0f;    // section 2.1
         float killChanceHealthPct = 40.0f;      // KILL-1
-        float healerDefensiveHealthPct = 35.0f; // section 7.3
-        uint32 retreatIntervalMs = 4000;        // HEAL-4
-        uint32 stallMs = 45000;                 // POS-7
     };
 
     Settings const& GetSettings();

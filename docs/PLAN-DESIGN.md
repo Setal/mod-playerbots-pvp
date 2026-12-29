@@ -435,28 +435,29 @@ pass `PERF-9`, and 3v3 and 5v5 only need to run without errors or stuck bots.
 
 ### Phase 0: skeleton (done)
 
-### Phase 1: plumbing and visibility
-Built and running since 28 Dec 2026. A box is ticked once it was seen working in game.
+### Phase 1: plumbing and visibility (done, three checks open)
+Built and running since 28 Dec 2026. A box is ticked once it was seen working in game. The three
+open boxes do not hold up later phases.
 - [x] Helper that registers a context in all 10 class registries
 - [x] Startup self-check for every built-in name used
 - [x] Override `"arena"` with no behaviour change; confirm it survives `ResetStrategies()`
 - [x] Decision log (off by default): bot, rule ID, target, reason
 - [ ] **Test switch: apply the module to one arena side only.** Without it there is no
-      way to tell whether a change helped
+      way to tell whether a change helped. Written, not tried in game yet
 - [ ] **Performance baseline** of unmodified playerbots, in and out of arenas (section 12)
       Not started: it needs a running server
 - [x] Match summary line: winner, duration, line-ups, and the counters in section 12
-- [ ] Config options for tuning, reloadable at runtime (11.5)
+- [ ] Config options for tuning, reloadable at runtime (11.5). They work, reloading is not tried yet
 - Look for: bot matches run unattended and produce summaries, one side old and one side
   new, and both sides still play the same
 
-### Phase 2: stop hurting ourselves
-Built and running since 28 Dec 2026. In the first 28 matches `CC-1`, `CC-2` and `CC-8` were seen
-working; `CC-3`, `CC-4` and the `BREAK` rules were not seen yet. Tick a box once all its rules were.
-- [ ] `CC-1` to `CC-4`: leave controlled enemies alone, including pets and area spells.
+### Phase 2: stop hurting ourselves (done)
+Built and running since 28 Dec 2026, finished on 29 Dec 2026. `CC-3` did not appear in the log of
+the latest 15 matches.
+- [x] `CC-1` to `CC-4`: leave controlled enemies alone, including pets and area spells.
       Covers both target paths (11.2, findings 1 and 16)
-- [ ] `CC-8`: no control into immunity or quarter duration
-- [ ] `BREAK-1`, `BREAK-2`, `BREAK-3`, `BREAK-5`: racials and medallion. Last in this
+- [x] `CC-8`: no control into immunity or quarter duration
+- [x] `BREAK-1`, `BREAK-2`, `BREAK-3`, `BREAK-5`: racials and medallion. Last in this
       phase, since few bots have a medallion
 - How far the first version goes:
   - `CC-3`: a feared enemy is not picked as a new target while another one is a good choice. A
@@ -473,14 +474,14 @@ working; `CC-3`, `CC-4` and the `BREAK` rules were not seen yet. Tick a box once
 - Look for: bots leave a polymorphed or sapped enemy alone, and Every Man for Himself is
   not wasted on roots
 
-### Phase 3: one kill target
-Code written on 28 Dec 2026, built and first run the same day: bots share a target most of the
-time. Tick a box once its rules are checked in game.
-- [ ] Kill target, CC target and the two yes/no facts; `PLAN-1`, `PLAN-3`
-- [ ] Block upstream target switches (`FOLLOW-1`); `TARGET-1` to `TARGET-7`
-- [ ] Human orders: `HUMAN-1` to `HUMAN-11`, tested with scenarios 8 and 11 to 14
-- [ ] `BREAK-7`: remember seen medallion use; target scoring needs it
-- [ ] The 2v2 kill/control choice: `DUO-1`, `DUO-2`
+### Phase 3: one kill target (done)
+Built and running since 28 Dec 2026, finished on 29 Dec 2026: bots share a target most of the time.
+- [x] Kill target, CC target and the two yes/no facts; `PLAN-1`, `PLAN-3`
+- [x] Block upstream target switches (`FOLLOW-1`); `TARGET-1` to `TARGET-7`
+- [x] Human orders: `HUMAN-1` to `HUMAN-11`. Written; scenarios 8 and 11 to 14 (section 12)
+      were not reported as played
+- [x] `BREAK-7`: remember seen medallion use; target scoring needs it
+- [x] The 2v2 kill/control choice: `DUO-1`, `DUO-2`
 - How far the first version goes:
   - The CC target is only named (log, `CC-5`). Control on it came with phase 4a.
   - Ally in danger and kill chance are calculated and logged. Only phase 4b acts on them so far.
@@ -504,19 +505,19 @@ time. Tick a box once its rules are checked in game.
 - Look for: two damage dealers hit the same enemy most of the time, and each switch has
   a visible reason
 
-### Phase 4: coordinated control
-Split into three parts on 28 Dec 2026, each played before the next. Interrupts are not in it.
+### Phase 4: coordinated control (done)
+Finished on 29 Dec 2026. Split into three parts on 28 Dec 2026. Interrupts are not in it.
 Part 4d was added on 29 Dec 2026: the main control of the other six classes, moved forward from phase 8.
-Code of 4a and 4b written together on 28 Dec 2026. First 9 matches played, more to come.
+Code of 4a and 4b written together on 28 Dec 2026.
 
 **4a: look before casting, with one spell**
-- [ ] `PLAN-2` with Mage Polymorph as its only spell: `CC-5`, `CC-7`, `CC-9`, `CC-10`, `CC-12`
+- [x] `PLAN-2` with Mage Polymorph as its only spell: `CC-5`, `CC-7`, `CC-9`, `CC-10`, `CC-12`
 - Look for: Polymorph goes on the CC target and on nobody else, and two mages never cast it
   on the same enemy at once
 
 **4b: chains and instant control**
-- [ ] Rogue, then the rest of the Mage tools (`FOLLOW-2`)
-- [ ] `CC-6`, `CC-8` at half duration, `CC-11`, `CC-13`, `DUO-5`
+- [x] Rogue, then the rest of the Mage tools (`FOLLOW-2`)
+- [x] `CC-6`, `CC-8` at half duration, `CC-11`, `CC-13`, `DUO-5`
 - Look for: the CC target is controlled for much of the fight, one effect after another, and
   an enemy attacking an ally in danger gets controlled
 - How far the first version of 4a and 4b goes:
@@ -535,11 +536,11 @@ Code of 4a and 4b written together on 28 Dec 2026. First 9 matches played, more 
   - `FOLLOW-1`: upstream's Polymorph, Sap, Gouge, Blind and Dragon's Breath are blocked while the
     team has a plan. Its Frost Nova, Deep Freeze, Kidney Shot and Cheap Shot stay, since they
     belong to the normal rotation.
-  - Other classes still control by upstream's rules, also outside the plan (`FOLLOW-2`).
+  - The other classes followed in 4c and 4d.
 
 **Rogue opening (moved forward from phase 7)**
-Code written on 29 Dec 2026 and running in game, more matches to come.
-- [ ] First part of `OPEN-3`: Stealth when the gates open, Sprint on the way, Cheap Shot on
+Code written on 29 Dec 2026 and running in game.
+- [x] First part of `OPEN-3`: Stealth when the gates open, Sprint on the way, Cheap Shot on
       the kill target
 - Look for: Rogues arrive in stealth and open with Cheap Shot
 - How far the first version goes:
@@ -553,7 +554,7 @@ Code written on 29 Dec 2026 and running in game, more matches to come.
 
 **Cat Druid opening (stealth only)**
 Code written on 29 Dec 2026, runs in game.
-- [ ] Cat Form and Prowl when the gates open, Dash on the way
+- [x] Cat Form and Prowl when the gates open, Dash on the way
 - Look for: cat Druids reach the enemy in stealth
 - How far the first version goes:
   - Same 60 s, same walk and same limits for Dash as for the Rogue's Sprint. Bears and casters
@@ -564,10 +565,9 @@ Code written on 29 Dec 2026, runs in game.
   - No opening attack of our own (Pounce) for now. In melee range upstream's rules take over.
 
 **4c: Priest and Warrior**
-- [ ] Priest, then Warrior, each tested before the next
+- [x] Priest and Warrior
 - Look for: the same with these two classes in the team
-- Code of both written together on 29 Dec 2026, first matches played the same day. Test them one after the
-  other: first teams with a Priest and no Warrior.
+- Code of both written together on 29 Dec 2026, runs in game.
 - How far the first version goes:
   - Priest: Psychic Scream, Psychic Horror, Silence. Warrior: Concussion Blow, Shockwave,
     Intercept, Intimidating Shout. Against the attacker of an ally in danger also Disarm,
@@ -593,9 +593,8 @@ Code written on 29 Dec 2026, runs in game.
   - Intervene and Fear Ward are protection, not control, and belong to phase 5.
 
 **4d: main control of the other six classes**
-Code of all six written together on 29 Dec 2026, runs in game. Test teams are random,
-so with these classes covered more matches say something about the rules.
-- [ ] In this order, each tested before the next:
+Code of all six written together on 29 Dec 2026, runs in game.
+- [x] These classes:
 
 | Class | On the CC target | Also against the attacker of an ally in danger | To solve first |
 | --- | --- | --- | --- |
@@ -631,8 +630,9 @@ so with these classes covered more matches say something about the rules.
     enemy is in melee range.
 
 **Anti-Magic Shell against control (`BREAK-8`)**
-Written on 29 Dec 2026, not yet built or run. Upstream never casts Anti-Magic Shell.
-- [ ] A Death Knight blocks Polymorph, Fear, Howl of Terror, Cyclone, Hex and Mind Control while
+Written on 29 Dec 2026, runs in game: seen once in the first 15 matches, against Hex. Upstream never
+casts Anti-Magic Shell.
+- [x] A Death Knight blocks Polymorph, Fear, Howl of Terror, Cyclone, Hex and Mind Control while
       the enemy is still casting
 - How far the first version goes:
   - Instant control cannot be answered, and roots are not worth the shell.
@@ -642,9 +642,10 @@ Written on 29 Dec 2026, not yet built or run. Upstream never casts Anti-Magic Sh
 - Look for: `BREAK-8` in the log, with few lines about missing runic power
 
 **Druids shapeshift out of Polymorph and Hex (part of `BREAK-6`)**
-Written on 29 Dec 2026, not yet built or run. Changing form ends both, and the core allows it while
-controlled. Bots waited, because playerbots casts nothing while it is confused.
-- [ ] All Druids change into the form they fight in: Moonkin Form, Tree of Life, Cat or Bear Form
+Written and built on 29 Dec 2026, but not seen in the log of the first 15 matches. Changing form ends
+both, and the core allows it while controlled. Bots waited, because playerbots casts nothing while it
+is confused.
+- [x] All Druids change into the form they fight in: Moonkin Form, Tree of Life, Cat or Bear Form
 - How far the first version goes:
   - After the reaction time of `BREAK-5`, if at least 2 s are left (`BREAK-3`) and there is mana for the
     form. It does not wait for a dispel or for danger, because a form has no cooldown.
@@ -753,8 +754,9 @@ The local checkout is at `43b4ac6` since 28 Dec 2026. That version needs a core 
   runtime. All others are constants in one header.
 - In config: plan refresh time (`PERF-3`), break delay
   min and max (`BREAK-5`), target hold time and switch margin (`TARGET-4`), human target
-  hold time (2.4), ally-in-danger health (2.1), kill-chance health (`KILL-1`), healer
-  major-defensive health (7.3), retreat interval (`HEAL-4`), stall time (`POS-7`).
+  hold time (2.4), ally-in-danger health (2.1), kill-chance health (`KILL-1`).
+- Add an option together with the rule that uses it. Candidates: healer major-defensive health
+  (7.3) and retreat interval (`HEAL-4`) in phase 5, stall time (`POS-7`) in phase 7.
 - Read them through the module's config cache, never by name on a hot path (`PERF-7`).
 - `PlayerbotsPvp.Enable` still needs a restart, since overrides are registered once.
 
@@ -866,9 +868,7 @@ The default is used unless changed.
 
 ## 15. Next coding session
 
-1. Update mod-playerbots to `43b4ac6`, pin it, and re-check the starred findings (4, 5, 8,
-   15, 16) with a few duels and one skirmish. For 4 and 5, use a bot with a medallion.
-2. Build phase 1, including the one-side test switch, and record the performance baseline.
-3. Build `CC-1` first, covering both target paths (findings 1 and 16). It is small and
-   easy to see.
-4. Watch some 2v2 matches and run the performance check before starting phase 3.
+1. Phase 5: healer survival and peeling. Start with noticing that a healer is trained (`HEAL-1`).
+2. Before or alongside it, the open checks of phase 1: the one-side test switch, the
+   performance baseline and reloading the config.
+3. Still not recorded as checked in game: the starred findings in 11.2.

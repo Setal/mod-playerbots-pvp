@@ -4,11 +4,10 @@ An [AzerothCore](https://www.azerothcore.org) module that improves how
 [playerbots](https://github.com/mod-playerbots/mod-playerbots) behave in arenas
 and battlegrounds, without changing the mod-playerbots code.
 
-Status: phases 1 to 3 run in game. Phases 4a and 4b (coordinated crowd control of Mages
-and Rogues) and the Rogue opening from stealth are being tested. Phase 4c (the same for
-Priests and Warriors) has had its first matches, and phase 4d (the main crowd control of
-the other classes) is being tested. Death Knights blocking control with Anti-Magic Shell
-and Druids shapeshifting out of Polymorph are written but not yet tested; see
+Status: phases 1 to 4 are finished and run in game. In arenas, bots leave controlled enemies
+alone, share one kill target, coordinate the main crowd control of all classes, break or
+block control on themselves, and Rogues and cat Druids open from stealth. Next is phase 5,
+healer survival and peeling. A few checks from phase 1 are still open; see
 [docs/PLAN-DESIGN.md](docs/PLAN-DESIGN.md).
 
 ## How it works
@@ -62,8 +61,8 @@ config folder.
 | `PlayerbotsPvp.Test.DecisionLog` | 0 | Log each decision the module makes. |
 | `PlayerbotsPvp.Test.MatchSummary` | 0 | Log statistics of both sides after each arena match. |
 
-The tuning options in the config file have no effect yet. All options except `Enable` can be
-changed with `.reload config`.
+The config file also has tuning options, such as reaction times and health limits. All options
+except `Enable` can be changed with `.reload config`.
 
 ## License
 

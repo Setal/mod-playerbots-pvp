@@ -65,8 +65,7 @@ PlayerbotsPvp.Test.MatchSummary = 0
 ########################################
 # Tuning
 #
-# Not used yet: KickDelayMs, HealerDefensiveHealthPct, RetreatIntervalMs and StallMs. The rules that
-# read them come with later phases (docs/PLAN-DESIGN.md).
+# Rule IDs such as TARGET-4 are explained in docs/PLAN-DESIGN.md.
 # Times are in milliseconds, health values in percent.
 ########################################
 #
@@ -78,19 +77,10 @@ PlayerbotsPvp.Test.MatchSummary = 0
 PlayerbotsPvp.PlanRefreshMs = 500
 
 #
-#    PlayerbotsPvp.KickDelayMs.Min
-#    PlayerbotsPvp.KickDelayMs.Max
-#        Description: Reaction time before an interrupt, random per cast. (KICK-3)
-#        Default:     300, 700
-#
-
-PlayerbotsPvp.KickDelayMs.Min = 300
-PlayerbotsPvp.KickDelayMs.Max = 700
-
-#
 #    PlayerbotsPvp.BreakDelayMs.Min
 #    PlayerbotsPvp.BreakDelayMs.Max
-#        Description: Reaction time before a bot breaks control on itself. (BREAK-5)
+#        Description: Reaction time before a bot breaks control on itself, and before a Death Knight blocks
+#                     control with Anti-Magic Shell. Random each time. (BREAK-5, BREAK-8)
 #        Default:     300, 800
 #
 
@@ -123,7 +113,11 @@ PlayerbotsPvp.HumanTargetHoldMs = 1500
 
 #
 #    PlayerbotsPvp.AllyInDangerHealthPct
-#        Description: Below this health an ally counts as in danger.
+#        Description: Below this health in combat an ally, or the bot itself, counts as in danger. Teammates
+#                     then use control to save it, and bots may use a medallion or racial.
+#                     For saving an ally the limit is at least 50 in 2v2 against two damage dealers,
+#                     and at least 60 while the team's healer is controlled.
+#                     Values outside 0 to 100 are moved into that range.
 #        Default:     35
 #
 
@@ -131,32 +125,11 @@ PlayerbotsPvp.AllyInDangerHealthPct = 35
 
 #
 #    PlayerbotsPvp.KillChanceHealthPct
-#        Description: Below this health the kill target counts as a kill chance. (KILL-1)
+#        Description: Below this health the kill target counts as a kill chance, if the team can reach it.
+#                     Bots then use control they otherwise save, and melee bots may break a root.
+#                     There are other reasons for a kill chance too. (KILL-1)
+#                     Values outside 0 to 100 are moved into that range.
 #        Default:     40
 #
 
 PlayerbotsPvp.KillChanceHealthPct = 40
-
-#
-#    PlayerbotsPvp.HealerDefensiveHealthPct
-#        Description: Below this health an attacked healer uses a major defensive.
-#        Default:     35
-#
-
-PlayerbotsPvp.HealerDefensiveHealthPct = 35
-
-#
-#    PlayerbotsPvp.RetreatIntervalMs
-#        Description: Shortest time between two retreats of a healer. (HEAL-4)
-#        Default:     4000
-#
-
-PlayerbotsPvp.RetreatIntervalMs = 4000
-
-#
-#    PlayerbotsPvp.StallMs
-#        Description: After this long without meaningful damage, bots stop hiding and attack. (POS-7)
-#        Default:     45000
-#
-
-PlayerbotsPvp.StallMs = 45000

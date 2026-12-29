@@ -60,7 +60,6 @@ namespace PlayerbotsPvp
 
         loaded.planRefreshMs = std::max(
             sConfigMgr->GetOption<uint32>("PlayerbotsPvp.PlanRefreshMs", loaded.planRefreshMs), MIN_PLAN_REFRESH_MS);
-        LoadRange("PlayerbotsPvp.KickDelayMs", loaded.kickDelayMinMs, loaded.kickDelayMaxMs);
         LoadRange("PlayerbotsPvp.BreakDelayMs", loaded.breakDelayMinMs, loaded.breakDelayMaxMs);
         loaded.targetHoldMs = sConfigMgr->GetOption<uint32>("PlayerbotsPvp.TargetHoldMs", loaded.targetHoldMs);
         loaded.targetSwitchMarginPct =
@@ -70,11 +69,6 @@ namespace PlayerbotsPvp
         loaded.allyInDangerHealthPct =
             LoadPct("PlayerbotsPvp.AllyInDangerHealthPct", loaded.allyInDangerHealthPct);
         loaded.killChanceHealthPct = LoadPct("PlayerbotsPvp.KillChanceHealthPct", loaded.killChanceHealthPct);
-        loaded.healerDefensiveHealthPct =
-            LoadPct("PlayerbotsPvp.HealerDefensiveHealthPct", loaded.healerDefensiveHealthPct);
-        loaded.retreatIntervalMs =
-            sConfigMgr->GetOption<uint32>("PlayerbotsPvp.RetreatIntervalMs", loaded.retreatIntervalMs);
-        loaded.stallMs = sConfigMgr->GetOption<uint32>("PlayerbotsPvp.StallMs", loaded.stallMs);
 
         settings = loaded;
     }

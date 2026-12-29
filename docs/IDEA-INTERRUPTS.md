@@ -39,8 +39,7 @@ the code in December 2026:
 - **Phase 6** for `KICK-4` and `KICK-5`, which read or cause a kill chance.
 - Blocking upstream's interrupts in arenas (`FOLLOW-1`), one class at a time.
 - Summary: interrupts per priority row. Today it only separates helpful spells from the rest.
-
-Already there: the settings `PlayerbotsPvp.KickDelayMs.Min` and `.Max` for `KICK-3`. Nothing reads them yet.
+- Config options for the reaction time of `KICK-3`.
 
 ## Until then
 
