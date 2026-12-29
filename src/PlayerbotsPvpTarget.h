@@ -27,7 +27,12 @@ namespace PlayerbotsPvp
         bool IsActive() override;
 
     private:
+        // Only for the decision log: a ranged bot that stands still although it cannot see its target.
+        void WatchStandstill(ObjectGuid planned);
+
         MatchRef _matchRef;
+        uint32 _blindSince = 0;  // 0: not standing still
+        uint32 _lastBlindLog = 0;
     };
 
     // Attacks the bot's target in the team plan, or walks to where it can be seen.
@@ -40,6 +45,8 @@ namespace PlayerbotsPvp
         bool Execute(Event event) override;
 
     private:
+        void LogWalk(Unit const* target, bool hasMoved, bool startLooksFine);
+
         MatchRef _matchRef;
         uint32 _lastMoveTime = 0;
         bool _hasMoved = false;

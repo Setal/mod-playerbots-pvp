@@ -562,6 +562,8 @@ Code written on 29 Dec 2026, not yet built or run.
 
 ### Phase 7: movement
 - [ ] `POS-1` to `POS-7`, `OPEN-1` to `OPEN-4`, `DUO-7` (Rogue part of `OPEN-3`: see phase 4)
+- Parked for now: ranged bots that stand still without line of sight, see
+  [IDEA-LINE-OF-SIGHT.md](IDEA-LINE-OF-SIGHT.md)
 - Look for: healers stay in sight of allies, and no match drags on without fighting
 
 ### Phase 8: breadth

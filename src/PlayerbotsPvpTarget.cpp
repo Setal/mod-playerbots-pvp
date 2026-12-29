@@ -7,6 +7,7 @@
 #include "LastMovementValue.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
+#include "PathGenerator.h"
 #include "Player.h"
 #include "Playerbots.h"
 #include "PlayerbotsPvpLog.h"
@@ -19,6 +20,9 @@ namespace PlayerbotsPvp
     {
         // PERF-5: finding a path is expensive.
         constexpr uint32 MOVE_INTERVAL_MS = 2000;
+
+        // Shorter stops are normal, and longer ones are logged again after the same time.
+        constexpr uint32 STANDSTILL_LOG_MS = 2000;
 
         // The Dalaran arena. Its floor is at 3, the platform in the middle at 8, the pipes are at 13 to 16.
         constexpr uint32 MAP_DALARAN_ARENA = 617;
@@ -38,6 +42,9 @@ namespace PlayerbotsPvp
 
         TeamPlan const& plan = match->GetPlan(bot);
         ObjectGuid const planned = plan.GetTargetFor(bot->GetGUID());
+        if (GetSettings().decisionLog)
+            WatchStandstill(planned);
+
         if (planned.IsEmpty())
             return false;
 
@@ -47,6 +54,40 @@ namespace PlayerbotsPvp
 
         // Time to stop. The plan may be half a second old, so look again.
         return plan.IsWalkingIntoSight(bot->GetGUID()) && bot->isMoving() && bot->IsWithinLOSInMap(current);
+    }
+
+    void PvpWrongTargetTrigger::WatchStandstill(ObjectGuid planned)
+    {
+        Unit const* target = AI_VALUE(Unit*, "current target");
+        if (!target || !target->IsAlive() || !target->IsInMap(bot) || bot->isMoving() || !botAI->CanMove() ||
+            bot->IsNonMeleeSpellCast(false) || !PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot) ||
+            bot->IsWithinLOSInMap(target))
+        {
+            _blindSince = 0;
+            return;
+        }
+
+        uint32 const now = getMSTime();
+        if (!_blindSince)
+        {
+            _blindSince = now;
+            _lastBlindLog = now;
+        }
+
+        if (getMSTimeDiff(_lastBlindLog, now) < STANDSTILL_LOG_MS)
+            return;
+
+        _lastBlindLog = now;
+        char const* plan = "the same as in the plan";
+        if (planned.IsEmpty())
+            plan = "the plan has none";
+        else if (planned != target->GetGUID())
+            plan = "the plan has another one";
+
+        PVP_DECISION(bot, "SIGHT", target,
+                     Acore::StringFormat("stands still for {:.1f} s without sight of its target, {}, {:.1f} yd away",
+                                         getMSTimeDiff(_blindSince, now) / 1000.0f, plan,
+                                         bot->GetExactDist(target)));
     }
 
     Unit* PvpAttackPlannedTargetAction::GetTarget()
@@ -95,12 +136,45 @@ namespace PlayerbotsPvp
         _hasMoved = true;
         _lastMoveTime = now;
         bool const isRanged = PlayerbotAI::IsRanged(bot);
-        if (!MoveToLOS(target, isRanged))
+        // MoveToLOS asks this first, for the place where the bot already is. IsWithinLOS adds a height of its own.
+        bool const startLooksFine =
+            GetSettings().decisionLog && isRanged &&
+            target->IsWithinLOS(bot->GetPositionX(), bot->GetPositionY(),
+                                bot->GetPositionZ() + bot->GetCollisionHeight());
+        bool const hasMoved = MoveToLOS(target, isRanged);
+        if (GetSettings().decisionLog && isRanged)
+            LogWalk(target, hasMoved, startLooksFine);
+
+        if (!hasMoved)
             return false;
 
         // Melee bots go all the way to the target anyway.
         match->GetPlan(bot).SetWalkingIntoSight(bot->GetGUID(), isRanged);
         return true;
+    }
+
+    void PvpAttackPlannedTargetAction::LogWalk(Unit const* target, bool hasMoved, bool startLooksFine)
+    {
+        std::string result;
+        if (hasMoved)
+        {
+            LastMovement& lastMovement = AI_VALUE(LastMovement&, "last movement");
+            result = Acore::StringFormat("walks {:.1f} yd", bot->GetExactDist(lastMovement.lastMoveShort));
+        }
+        else
+        {
+            PathGenerator path(bot);
+            path.CalculatePath(target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), false);
+            result = Acore::StringFormat("does not walk, path type {}", uint32(path.GetPathType()));
+        }
+
+        PVP_DECISION(bot, "SIGHT", target,
+                     Acore::StringFormat("no line of sight at {:.1f} yd, {}, sight check at the start says {}, map {}, "
+                                         "from {:.1f} {:.1f} {:.1f} to {:.1f} {:.1f} {:.1f}",
+                                         bot->GetExactDist(target), result, startLooksFine ? "yes" : "no",
+                                         bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
+                                         bot->GetPositionZ(), target->GetPositionX(), target->GetPositionY(),
+                                         target->GetPositionZ()));
     }
 
     bool StopWalking(PlayerbotAI* botAI)
